@@ -1,8 +1,9 @@
 <?php
 ob_start();
 session_start();
+require_once "db.php";
 
-// Admin-only access
+
 if (
     !isset($_SESSION["user_id"]) ||
     $_SESSION["role"] !== "admin"
