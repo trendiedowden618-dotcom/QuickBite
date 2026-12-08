@@ -1,3 +1,4 @@
+
 <?php
 ob_start();
 session_start();
@@ -21,7 +22,7 @@ if (empty($_SESSION["csrf_token"])) {
 
 $error = "";
 
-// Submit a new delivery request.
+// Handle all POST requests.
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $token = $_POST["csrf_token"] ?? "";
@@ -30,11 +31,106 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         empty($_SESSION["csrf_token"]) ||
         !hash_equals($_SESSION["csrf_token"], $token)
     ) {
+
         $error = "Your session expired. Please refresh the page and try again.";
+
+    } elseif (($_POST["action"] ?? "") === "delete_order") {
+
+        // Delete an existing pending order.
+        $orderId = filter_var(
+            $_POST["order_id"] ?? "",
+            FILTER_VALIDATE_INT
+        );
+
+        if (!$orderId || $orderId <= 0) {
+
+            $error = "Invalid order selected.";
+
+        } else {
+
+            try {
+
+                $pdo->beginTransaction();
+
+                // Confirm that this order belongs to the student
+                // and is still pending.
+                $checkOrder = $pdo->prepare("
+                    SELECT id
+                    FROM delivery_requests
+                    WHERE id = ?
+                    AND customer_id = ?
+                    AND order_status = 'pending'
+                    FOR UPDATE
+                ");
+
+                $checkOrder->execute([$orderId, $customerId]);
+
+                $orderToDelete = $checkOrder->fetch();
+
+                if (!$orderToDelete) {
+
+                    $pdo->rollBack();
+
+                    $error = "This order cannot be deleted because it is no longer pending.";
+
+                } else {
+
+                    // Delete related chat messages first.
+                    $deleteMessages = $pdo->prepare("
+                        DELETE FROM messages
+                        WHERE order_id = ?
+                    ");
+
+                    $deleteMessages->execute([$orderId]);
+
+                    // Delete the student's order.
+                    $deleteOrder = $pdo->prepare("
+                        DELETE FROM delivery_requests
+                        WHERE id = ?
+                        AND customer_id = ?
+                        AND order_status = 'pending'
+                    ");
+
+                    $deleteOrder->execute([
+                        $orderId,
+                        $customerId
+                    ]);
+
+                    if ($deleteOrder->rowCount() === 1) {
+
+                        $pdo->commit();
+
+                        header("Location: dashboard.php?deleted=1");
+                        exit;
+
+                    } else {
+
+                        $pdo->rollBack();
+
+                        $error = "The order could not be deleted.";
+                    }
+                }
+
+            } catch (PDOException $e) {
+
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+
+                error_log($e->getMessage());
+
+                $error = "Something went wrong while deleting the order.";
+            }
+        }
 
     } else {
 
-        $workerId = filter_input(INPUT_POST, "worker_id", FILTER_VALIDATE_INT);
+        // Submit a new delivery request.
+        $workerId = filter_input(
+            INPUT_POST,
+            "worker_id",
+            FILTER_VALIDATE_INT
+        );
 
         $pickupLocation = trim($_POST["pickup_location"] ?? "");
         $deliveryLocation = trim($_POST["delivery_location"] ?? "");
@@ -42,6 +138,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $instructions = trim($_POST["instructions"] ?? "");
 
         if (!$workerId || $workerId <= 0) {
+
             $error = "Please choose an available delivery worker.";
 
         } elseif (
@@ -49,12 +146,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $deliveryLocation === "" ||
             $orderDescription === ""
         ) {
+
             $error = "Please fill in your food request, pickup location and delivery location.";
 
         } elseif (
             strlen($pickupLocation) > 255 ||
             strlen($deliveryLocation) > 255
         ) {
+
             $error = "Please keep your locations under 255 characters.";
 
         } else {
@@ -77,6 +176,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 ");
 
                 $checkWorker->execute([$workerId]);
+
                 $selectedWorker = $checkWorker->fetch();
 
                 if (!$selectedWorker) {
@@ -154,12 +254,14 @@ $stmt = $pdo->prepare("
 ");
 
 $stmt->execute([$customerId]);
+
 $orders = $stmt->fetchAll();
 
 // Count active orders.
 $activeCount = 0;
 
 foreach ($orders as $order) {
+
     if (!in_array(
         $order["order_status"],
         ["delivered", "cancelled"],
@@ -284,6 +386,14 @@ function orderStatusLabel($status) {
 
         <div class="dashboard-success">
             Your request has been submitted to your selected worker! 🎉
+        </div>
+
+    <?php endif; ?>
+
+    <?php if (isset($_GET["deleted"])): ?>
+
+        <div class="dashboard-success">
+            Your order has been deleted successfully! 🗑️
         </div>
 
     <?php endif; ?>
@@ -584,6 +694,43 @@ function orderStatusLabel($status) {
                             </a>
 
                         </div>
+
+                        <?php if ($order["order_status"] === "pending"): ?>
+
+                            <form
+                                method="POST"
+                                action="dashboard.php"
+                                onsubmit="return confirm('Are you sure you want to delete this order?');"
+                            >
+
+                                <input
+                                    type="hidden"
+                                    name="csrf_token"
+                                    value="<?= quickBiteEscape($_SESSION["csrf_token"]) ?>"
+                                >
+
+                                <input
+                                    type="hidden"
+                                    name="action"
+                                    value="delete_order"
+                                >
+
+                                <input
+                                    type="hidden"
+                                    name="order_id"
+                                    value="<?= (int)$order["id"] ?>"
+                                >
+
+                                <button
+                                    type="submit"
+                                    class="delete-order-button"
+                                >
+                                    🗑️ Delete Order
+                                </button>
+
+                            </form>
+
+                        <?php endif; ?>
 
                     </article>
 
