@@ -11,7 +11,6 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
     ];
 
-    // Enable SSL when connecting to the hosted Aiven database.
     if ($host !== "localhost") {
         $options[PDO::MYSQL_ATTR_SSL_CA] = __DIR__ . "/ca.pem";
     }
@@ -27,4 +26,3 @@ try {
     error_log($e->getMessage());
     exit("Database connection failed.");
 }
-?>
