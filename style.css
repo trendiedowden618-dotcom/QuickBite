@@ -2499,7 +2499,6 @@ footer small {
     }
 }
 
-/* ADMIN WORKER EDIT FORM */
 
 .admin-edit-details {
     position: relative;
@@ -2554,4 +2553,20 @@ footer small {
         width: min(280px, 80vw);
         margin-top: 10px;
     }
+}
+.delete-order-button {
+    background: #fff0ed;
+    color: #c0392b;
+    border: 1px solid #f0c4bd;
+    padding: 11px 18px;
+    border-radius: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 12px;
+    transition: 0.2s ease;
+}
+
+.delete-order-button:hover {
+    background: #c0392b;
+    color: white;
 }
