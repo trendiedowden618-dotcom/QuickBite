@@ -642,9 +642,7 @@ footer small {
     line-height: 1.5;
 }
 
-/* ==============================
-   QUICKBITE WORKER DASHBOARD
-============================== */
+
 
 .worker-body {
     background: var(--cream);
@@ -1010,9 +1008,7 @@ footer small {
     }
 }
 
-/* ================================
-   QUICKBITE STUDENT DASHBOARD
-================================ */
+
 
 .dashboard-page {
     background: var(--cream);
@@ -1495,7 +1491,7 @@ footer small {
     }
 }
 
-/* Worker selection */
+
 .request-form select {
     width: 100%;
     box-sizing: border-box;
@@ -1812,7 +1808,7 @@ footer small {
     color: #b84435;
 }
 
-/* Chat */
+
 
 .chat-heading {
     display: flex;
@@ -1956,7 +1952,7 @@ footer small {
     margin-top: 15px;
 }
 
-/* Mobile */
+
 
 @media (max-width: 650px) {
     .tracking-container {
@@ -2091,9 +2087,7 @@ footer small {
     }
 }
 
-/* =========================================
-   QUICKBITE ADMIN DASHBOARD
-========================================= */
+
 
 .admin-dashboard {
     max-width: 1250px;
@@ -2149,7 +2143,7 @@ footer small {
     color: white;
 }
 
-/* ADMIN STATISTICS */
+
 
 .admin-stats {
     display: grid;
@@ -2196,7 +2190,7 @@ footer small {
     color: #17243a;
 }
 
-/* ADMIN SECTIONS */
+
 
 .admin-section {
     background: white;
@@ -2229,7 +2223,7 @@ footer small {
     font-weight: 700;
 }
 
-/* USER AND WORKER CARDS */
+
 
 .admin-user-card {
     display: flex;
@@ -2265,7 +2259,7 @@ footer small {
     font-size: 11px;
 }
 
-/* ADMIN BUTTONS */
+
 
 .admin-actions {
     display: flex;
@@ -2325,7 +2319,7 @@ footer small {
     color: white;
 }
 
-/* ORDER CARDS */
+
 
 .admin-order-card {
     border: 1px solid #edf0f4;
@@ -2368,7 +2362,7 @@ footer small {
     font-size: 11px;
 }
 
-/* STATUS LABELS */
+
 
 .admin-status {
     display: inline-block;
@@ -2408,7 +2402,7 @@ footer small {
     color: #d64545;
 }
 
-/* ALERT MESSAGES */
+
 
 .admin-dashboard .success-message,
 .admin-dashboard .error-message {
@@ -2428,7 +2422,7 @@ footer small {
     color: #d64545;
 }
 
-/* EMPTY STATES */
+
 
 .admin-empty-state {
     text-align: center;
@@ -2437,7 +2431,7 @@ footer small {
     font-size: 13px;
 }
 
-/* RESPONSIVE DESIGN */
+
 
 @media (max-width: 1000px) {
     .admin-stats {
@@ -2569,4 +2563,72 @@ footer small {
 .delete-order-button:hover {
     background: #c0392b;
     color: white;
+}
+
+
+.student-stat-card {
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.student-stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
+.student-stat-card small {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.student-search-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 20px 0;
+}
+
+.student-search-form input {
+    flex: 1;
+    min-width: 200px;
+    padding: 12px 15px;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.student-search-form button,
+.student-search-form a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+}
+
+
+.student-order-count {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 75px;
+    padding: 12px;
+    border-radius: 12px;
+    background: #fff3e8;
+}
+
+.student-order-count strong {
+    font-size: 24px;
+}
+
+.student-order-count small {
+    font-size: 12px;
+}
+
+
+.student-back-button {
+    display: inline-block;
+    margin-top: 20px;
+    text-decoration: none;
 }
