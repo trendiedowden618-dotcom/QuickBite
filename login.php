@@ -6,7 +6,7 @@ require_once "db.php";
 $error = "";
 $success = "";
 
-// Registration messages
+
 if (isset($_GET["registered"])) {
     if ($_GET["registered"] === "student") {
         $success = "Your account was created successfully! You can now log in.";
@@ -15,7 +15,7 @@ if (isset($_GET["registered"])) {
     }
 }
 
-// Create CSRF token
+
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
@@ -54,21 +54,21 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             if ($user && password_verify($password, $user["password"])) {
 
-                // Block suspended workers
+             
                 if (
                     $user["role"] === "worker" &&
                     (int)$user["is_suspended"] === 1
                 ) {
                     $error = "Your worker account has been suspended. Please contact the administrator.";
 
-                // Check worker approval
+               
                 } elseif (
                     $user["role"] === "worker" &&
                     (int)$user["is_approved"] !== 1
                 ) {
                     $error = "Your worker application is still awaiting admin approval.";
 
-                // Validate account role
+                
                 } elseif (!in_array(
                     $user["role"],
                     ["student", "worker", "admin"],
@@ -78,7 +78,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 } else {
 
-                    // Secure session login
+                   
                     session_regenerate_id(true);
 
                     $_SESSION["user_id"] = (int)$user["id"];
@@ -86,7 +86,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     $_SESSION["email"] = $user["email"];
                     $_SESSION["role"] = $user["role"];
 
-                    // Redirect according to role
                     if ($user["role"] === "admin") {
                         header("Location: admin.php");
                         exit;
