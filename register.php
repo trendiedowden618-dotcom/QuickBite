@@ -5,7 +5,7 @@ require_once "db.php";
 
 $error = "";
 
-// Create a security token for the registration form
+
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
@@ -22,7 +22,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $role = $_POST["role"] ?? "student";
     $token = $_POST["csrf_token"] ?? "";
 
-    // Check the security token
+   
     if (!hash_equals($_SESSION["csrf_token"], $token)) {
         $error = "Invalid request. Please refresh the page and try again.";
 
@@ -43,8 +43,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         try {
             $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-            // Students are approved automatically.
-            // Workers must wait for admin approval.
             $isApproved = ($role === "student") ? 1 : 0;
 
             $sql = "INSERT INTO users
@@ -102,7 +100,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
 <div class="auth-container">
 
-    <!-- Back to Home Button -->
     <a href="index.php" class="back-button">
         ← Back to Home
     </a>
