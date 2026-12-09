@@ -3,7 +3,7 @@ ob_start();
 session_start();
 require_once "db.php";
 
-// Only logged-in workers can access this page.
+
 if (
     !isset($_SESSION["user_id"]) ||
     ($_SESSION["role"] ?? "") !== "worker"
@@ -14,7 +14,7 @@ if (
 
 $workerId = (int)$_SESSION["user_id"];
 
-// Function to safely end a worker session.
+
 function endWorkerSession($message = "") {
     $_SESSION = [];
 
@@ -43,7 +43,7 @@ function endWorkerSession($message = "") {
     exit;
 }
 
-// Check current worker status directly from the database.
+
 function getWorker($pdo, $workerId) {
     $stmt = $pdo->prepare("
         SELECT id, full_name, is_approved, is_available, is_suspended
@@ -60,7 +60,7 @@ function getWorker($pdo, $workerId) {
 
 $worker = getWorker($pdo, $workerId);
 
-// Block missing, unapproved or suspended workers.
+
 if (!$worker || (int)$worker["is_approved"] !== 1) {
     endWorkerSession("approval");
 }
@@ -69,7 +69,7 @@ if ((int)$worker["is_suspended"] === 1) {
     endWorkerSession("suspended");
 }
 
-// Create CSRF token.
+
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
@@ -77,7 +77,7 @@ if (empty($_SESSION["csrf_token"])) {
 $error = "";
 $success = "";
 
-// Delivery status progression.
+
 $nextStatuses = [
     "accepted" => "payment_collected",
     "payment_collected" => "purchasing",
@@ -95,10 +95,9 @@ $statusLabels = [
     "cancelled" => "Cancelled"
 ];
 
-// Handle worker actions.
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
-    // Recheck worker status before processing any action.
+    
     $worker = getWorker($pdo, $workerId);
 
     if (
@@ -243,7 +242,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-// Refresh worker information.
+
 $worker = getWorker($pdo, $workerId);
 
 if (
@@ -257,7 +256,7 @@ if ((int)$worker["is_suspended"] === 1) {
     endWorkerSession("suspended");
 }
 
-// Success messages.
+
 if (isset($_GET["success"])) {
 
     if ($_GET["success"] === "accepted") {
@@ -271,7 +270,7 @@ if (isset($_GET["success"])) {
     }
 }
 
-// Get requests assigned to this worker waiting for acceptance.
+
 $assignedStmt = $pdo->prepare("
     SELECT d.*, u.full_name AS customer_name
     FROM delivery_requests d
@@ -284,7 +283,7 @@ $assignedStmt = $pdo->prepare("
 $assignedStmt->execute([$workerId]);
 $assignedOrders = $assignedStmt->fetchAll();
 
-// Get accepted and completed deliveries.
+
 $myOrdersStmt = $pdo->prepare("
     SELECT d.*, u.full_name AS customer_name
     FROM delivery_requests d
@@ -297,7 +296,7 @@ $myOrdersStmt = $pdo->prepare("
 $myOrdersStmt->execute([$workerId]);
 $myOrders = $myOrdersStmt->fetchAll();
 
-// Count active deliveries.
+
 $activeCount = 0;
 
 foreach ($myOrders as $order) {
@@ -385,7 +384,7 @@ function escapeOutput($value) {
         </div>
     <?php endif; ?>
 
-    <!-- Availability -->
+  
     <section class="worker-availability-card">
 
         <div class="availability-information">
@@ -433,7 +432,7 @@ function escapeOutput($value) {
 
     </section>
 
-    <!-- Statistics -->
+   
     <section class="worker-stats">
 
         <div class="worker-stat-card">
@@ -466,7 +465,7 @@ function escapeOutput($value) {
 
     </section>
 
-    <!-- Assigned Requests -->
+    
     <section class="worker-section">
 
         <div class="worker-section-heading">
@@ -597,7 +596,7 @@ function escapeOutput($value) {
 
     </section>
 
-    <!-- My Deliveries -->
+    
     <section class="worker-section">
 
         <div class="worker-section-heading">
