@@ -3,7 +3,7 @@ ob_start();
 session_start();
 require_once "db.php";
 
-// Only logged-in students can access this page.
+
 if (
     !isset($_SESSION["user_id"]) ||
     ($_SESSION["role"] ?? "") !== "student"
@@ -21,7 +21,7 @@ if (empty($_SESSION["csrf_token"])) {
 
 $error = "";
 
-// Handle all POST requests.
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $token = $_POST["csrf_token"] ?? "";
@@ -35,7 +35,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     } elseif (($_POST["action"] ?? "") === "delete_order") {
 
-        // Delete an existing pending order.
         $orderId = filter_var(
             $_POST["order_id"] ?? "",
             FILTER_VALIDATE_INT
@@ -51,8 +50,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 $pdo->beginTransaction();
 
-                // Confirm that this order belongs to the student
-                // and is still pending.
+              
                 $checkOrder = $pdo->prepare("
                     SELECT id
                     FROM delivery_requests
@@ -74,7 +72,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 } else {
 
-                    // Delete related chat messages first.
                     $deleteMessages = $pdo->prepare("
                         DELETE FROM messages
                         WHERE order_id = ?
@@ -82,7 +79,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                     $deleteMessages->execute([$orderId]);
 
-                    // Delete the student's order.
+                    
                     $deleteOrder = $pdo->prepare("
                         DELETE FROM delivery_requests
                         WHERE id = ?
@@ -124,7 +121,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     } else {
 
-        // Submit a new delivery request.
+        
         $workerId = filter_input(
             INPUT_POST,
             "worker_id",
@@ -161,8 +158,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 $pdo->beginTransaction();
 
-                // Confirm the selected worker is still approved,
-                // available and not suspended.
+               
                 $checkWorker = $pdo->prepare("
                     SELECT id
                     FROM users
@@ -228,7 +224,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-// Get available approved workers who are NOT suspended.
+
 $workerStmt = $pdo->query("
     SELECT id, full_name
     FROM users
@@ -241,7 +237,7 @@ $workerStmt = $pdo->query("
 
 $availableWorkers = $workerStmt->fetchAll();
 
-// Get this student's delivery requests.
+
 $stmt = $pdo->prepare("
     SELECT
         dr.*,
@@ -256,7 +252,7 @@ $stmt->execute([$customerId]);
 
 $orders = $stmt->fetchAll();
 
-// Count active orders.
+
 $activeCount = 0;
 
 foreach ($orders as $order) {
@@ -270,12 +266,11 @@ foreach ($orders as $order) {
     }
 }
 
-// Escape output safely.
 function quickBiteEscape($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
 }
 
-// Display friendly order statuses.
+
 function orderStatusLabel($status) {
 
     $labels = [
