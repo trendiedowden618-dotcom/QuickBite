@@ -3,7 +3,7 @@ ob_start();
 session_start();
 require_once "db.php";
 
-// Only logged-in students and workers can access tracking.
+
 if (
     !isset($_SESSION["user_id"]) ||
     !in_array($_SESSION["role"] ?? "", ["student", "worker"], true)
@@ -15,7 +15,7 @@ if (
 $userId = (int) $_SESSION["user_id"];
 $userRole = $_SESSION["role"];
 
-// Check worker approval and suspension on EVERY tracking page visit.
+
 if ($userRole === "worker") {
     $workerCheck = $pdo->prepare("
         SELECT is_approved, is_suspended
@@ -59,19 +59,17 @@ function escapeOutput($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
 }
 
-// Get order ID.
+
 $orderId = filter_input(INPUT_GET, "id", FILTER_VALIDATE_INT);
 
 if (!$orderId) {
     exit("Invalid order.");
 }
 
-// Create CSRF token.
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
 
-// Find the order and make sure the logged-in user is involved.
 if ($userRole === "student") {
     $orderQuery = $pdo->prepare("
         SELECT
@@ -106,7 +104,7 @@ if (!$order) {
 
 $error = "";
 
-// Send a message.
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     if (!hash_equals(
@@ -143,7 +141,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-// Get all messages for this order.
+
 $messageQuery = $pdo->prepare("
     SELECT
         messages.*,
@@ -157,7 +155,7 @@ $messageQuery = $pdo->prepare("
 $messageQuery->execute([$orderId]);
 $messages = $messageQuery->fetchAll();
 
-// Order status information.
+
 $statusLabels = [
     "pending" => "Waiting for worker",
     "accepted" => "Worker accepted",
