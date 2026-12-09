@@ -1,8 +1,8 @@
+
 <?php
 ob_start();
 session_start();
 require_once "db.php";
-
 
 if (
     !isset($_SESSION["user_id"]) ||
@@ -21,7 +21,7 @@ if (empty($_SESSION["csrf_token"])) {
 $success = "";
 $error = "";
 
-// Handle admin actions
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $token = $_POST["csrf_token"] ?? "";
@@ -45,7 +45,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         } else {
 
-            // Approve worker
+         
             if ($action === "approve_worker") {
 
                 $stmt = $pdo->prepare("
@@ -62,7 +62,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-            // Reject pending worker application
+       
             elseif ($action === "reject_worker") {
 
                 $stmt = $pdo->prepare("
@@ -79,7 +79,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-            // Toggle worker availability
+           
             elseif ($action === "toggle_availability") {
 
                 $stmt = $pdo->prepare("
@@ -98,7 +98,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-            // Suspend worker
+    
             elseif ($action === "suspend_worker") {
 
                 $check = $pdo->prepare("
@@ -133,7 +133,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-            // Restore worker
+
             elseif ($action === "restore_worker") {
 
                 $stmt = $pdo->prepare("
@@ -152,7 +152,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-            // Edit worker details
             elseif ($action === "edit_worker") {
 
                 $fullName = trim($_POST["full_name"] ?? "");
@@ -212,7 +211,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-// Dashboard statistics
 $totalUsers = (int) $pdo->query("
     SELECT COUNT(*) FROM users
     WHERE role IN ('student', 'worker')
@@ -256,7 +254,47 @@ $completedOrders = (int) $pdo->query("
     WHERE order_status = 'delivered'
 ")->fetchColumn();
 
-// Pending applications
+
+
+$showStudents = ($_GET["view"] ?? "") === "students";
+$studentSearch = trim($_GET["search"] ?? "");
+
+$students = [];
+
+if ($showStudents) {
+
+    $searchTerm = "%" . $studentSearch . "%";
+
+    $studentQuery = $pdo->prepare("
+        SELECT
+            u.id,
+            u.full_name,
+            u.email,
+            u.created_at,
+            (
+                SELECT COUNT(*)
+                FROM delivery_requests d
+                WHERE d.customer_id = u.id
+            ) AS total_orders
+        FROM users u
+        WHERE u.role = 'student'
+        AND (
+            u.full_name LIKE ?
+            OR u.email LIKE ?
+        )
+        ORDER BY u.created_at DESC
+    ");
+
+    $studentQuery->execute([
+        $searchTerm,
+        $searchTerm
+    ]);
+
+    $students = $studentQuery->fetchAll();
+}
+
+
+
 $pendingApplications = $pdo->query("
     SELECT id, full_name, email, created_at
     FROM users
@@ -265,7 +303,7 @@ $pendingApplications = $pdo->query("
     ORDER BY created_at DESC
 ")->fetchAll();
 
-// All workers
+
 $workers = $pdo->query("
     SELECT id, full_name, email,
            is_approved, is_available, is_suspended
@@ -274,7 +312,7 @@ $workers = $pdo->query("
     ORDER BY created_at DESC
 ")->fetchAll();
 
-// Recent orders
+
 $orders = $pdo->query("
     SELECT
         d.id,
@@ -332,7 +370,8 @@ $orders = $pdo->query("
         </div>
     <?php endif; ?>
 
-    <!-- STATISTICS -->
+
+ 
     <section class="dashboard-stats">
 
         <div class="stat-card">
@@ -340,10 +379,16 @@ $orders = $pdo->query("
             <strong><?= $totalUsers ?></strong>
         </div>
 
-        <div class="stat-card">
+       
+        <a href="admin.php?view=students#student-list"
+           class="stat-card student-stat-card"
+           style="text-decoration: none; color: inherit;">
+
             <h3>Students</h3>
             <strong><?= $totalStudents ?></strong>
-        </div>
+            <small>Click to view students →</small>
+
+        </a>
 
         <div class="stat-card">
             <h3>Active Approved Workers</h3>
@@ -377,7 +422,100 @@ $orders = $pdo->query("
 
     </section>
 
-    <!-- WORKER APPLICATIONS -->
+
+   
+    <?php if ($showStudents): ?>
+
+    <section class="dashboard-section" id="student-list">
+
+        <div class="section-heading">
+            <div>
+                <h2>Registered Students</h2>
+                <p>View the students who have registered with QuickBite.</p>
+            </div>
+
+            <span><?= count($students) ?> found</span>
+        </div>
+
+     
+        <form method="GET" action="admin.php" class="student-search-form">
+
+            <input type="hidden" name="view" value="students">
+
+            <input
+                type="search"
+                name="search"
+                placeholder="Search by student name or email..."
+                value="<?= htmlspecialchars($studentSearch) ?>"
+            >
+
+            <button type="submit" class="primary-button">
+                Search
+            </button>
+
+            <?php if ($studentSearch !== ""): ?>
+                <a href="admin.php?view=students#student-list"
+                   class="secondary-button">
+                    Clear
+                </a>
+            <?php endif; ?>
+
+        </form>
+
+
+        <?php if (empty($students)): ?>
+
+            <p>No students found.</p>
+
+        <?php else: ?>
+
+            <?php foreach ($students as $student): ?>
+
+                <div class="admin-user-card">
+
+                    <div>
+                        <h3><?= htmlspecialchars($student["full_name"]) ?></h3>
+
+                        <p><?= htmlspecialchars($student["email"]) ?></p>
+
+                        <small>
+                            Student ID: <?= (int)$student["id"] ?>
+                        </small>
+
+                        <br>
+
+                        <small>
+                            Registered:
+                            <?= htmlspecialchars($student["created_at"]) ?>
+                        </small>
+                    </div>
+
+                    <div class="student-order-count">
+                        <strong>
+                            <?= (int)$student["total_orders"] ?>
+                        </strong>
+                        <small>
+                            <?= (int)$student["total_orders"] === 1
+                                ? "Order"
+                                : "Orders" ?>
+                        </small>
+                    </div>
+
+                </div>
+
+            <?php endforeach; ?>
+
+        <?php endif; ?>
+
+        <a href="admin.php" class="secondary-button student-back-button">
+            ← Back to Dashboard
+        </a>
+
+    </section>
+
+    <?php endif; ?>
+
+
     <section class="dashboard-section">
 
         <div class="section-heading">
@@ -441,7 +579,7 @@ $orders = $pdo->query("
 
     </section>
 
-    <!-- WORKER MANAGEMENT -->
+
     <section class="dashboard-section">
 
         <h2>Manage Workers</h2>
@@ -483,7 +621,6 @@ $orders = $pdo->query("
 
                         <div class="admin-actions">
 
-                            <!-- EDIT DETAILS -->
                             <details class="admin-edit-details">
 
                                 <summary class="secondary-button">
@@ -519,7 +656,7 @@ $orders = $pdo->query("
 
                             </details>
 
-                            <!-- AVAILABILITY -->
+                            
                             <?php if (!$worker["is_suspended"]): ?>
 
                                 <form method="POST">
@@ -541,7 +678,6 @@ $orders = $pdo->query("
 
                             <?php endif; ?>
 
-                            <!-- SUSPEND OR RESTORE -->
                             <?php if ($worker["is_suspended"]): ?>
 
                                 <form method="POST"
@@ -596,7 +732,8 @@ $orders = $pdo->query("
 
     </section>
 
-    <!-- ALL DELIVERY ORDERS -->
+
+  
     <section class="dashboard-section">
 
         <h2>All Delivery Orders</h2>
