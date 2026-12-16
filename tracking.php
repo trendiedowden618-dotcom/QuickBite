@@ -1,8 +1,8 @@
+
 <?php
 ob_start();
 session_start();
 require_once "db.php";
-
 
 if (
     !isset($_SESSION["user_id"]) ||
@@ -12,15 +12,30 @@ if (
     exit;
 }
 
-$userId = (int) $_SESSION["user_id"];
+$userId = (int)$_SESSION["user_id"];
 $userRole = $_SESSION["role"];
 
+/* Safely interpret PostgreSQL Boolean values */
+function pgBool($value): bool {
+    return $value === true ||
+           $value === 1 ||
+           $value === "1" ||
+           $value === "t" ||
+           $value === "true";
+}
 
+function escapeOutput($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
+}
+
+/* Check worker account status */
 if ($userRole === "worker") {
+
     $workerCheck = $pdo->prepare("
         SELECT is_approved, is_suspended
         FROM users
-        WHERE id = ? AND role = 'worker'
+        WHERE id = ?
+        AND role = 'worker'
         LIMIT 1
     ");
 
@@ -29,9 +44,10 @@ if ($userRole === "worker") {
 
     if (
         !$workerAccount ||
-        (int) $workerAccount["is_approved"] !== 1 ||
-        (int) $workerAccount["is_suspended"] === 1
+        !pgBool($workerAccount["is_approved"]) ||
+        pgBool($workerAccount["is_suspended"])
     ) {
+
         $_SESSION = [];
 
         if (ini_get("session.use_cookies")) {
@@ -55,14 +71,10 @@ if ($userRole === "worker") {
     }
 }
 
-function escapeOutput($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
-
-
 $orderId = filter_input(INPUT_GET, "id", FILTER_VALIDATE_INT);
 
-if (!$orderId) {
+if (!$orderId || $orderId < 1) {
+    http_response_code(400);
     exit("Invalid order.");
 }
 
@@ -70,7 +82,11 @@ if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
 
+/* Students can only view their own orders.
+   Workers can only view orders assigned to them. */
+
 if ($userRole === "student") {
+
     $orderQuery = $pdo->prepare("
         SELECT
             d.*,
@@ -79,9 +95,12 @@ if ($userRole === "student") {
         FROM delivery_requests d
         JOIN users customer ON d.customer_id = customer.id
         LEFT JOIN users worker ON d.worker_id = worker.id
-        WHERE d.id = ? AND d.customer_id = ?
+        WHERE d.id = ?
+        AND d.customer_id = ?
     ");
+
 } else {
+
     $orderQuery = $pdo->prepare("
         SELECT
             d.*,
@@ -90,7 +109,8 @@ if ($userRole === "student") {
         FROM delivery_requests d
         JOIN users customer ON d.customer_id = customer.id
         LEFT JOIN users worker ON d.worker_id = worker.id
-        WHERE d.id = ? AND d.worker_id = ?
+        WHERE d.id = ?
+        AND d.worker_id = ?
     ");
 }
 
@@ -104,24 +124,36 @@ if (!$order) {
 
 $error = "";
 
+/* Send a message */
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
-    if (!hash_equals(
-        $_SESSION["csrf_token"],
-        $_POST["csrf_token"] ?? ""
-    )) {
+    if (
+        empty($_SESSION["csrf_token"]) ||
+        !hash_equals(
+            $_SESSION["csrf_token"],
+            $_POST["csrf_token"] ?? ""
+        )
+    ) {
+
         $error = "Your session expired. Please refresh the page.";
+
     } elseif ($order["order_status"] === "cancelled") {
+
         $error = "Messaging is unavailable for cancelled orders.";
+
     } else {
 
         $message = trim($_POST["message"] ?? "");
 
         if ($message === "") {
+
             $error = "Please enter a message.";
+
         } elseif (strlen($message) > 1000) {
+
             $error = "Your message must be 1,000 characters or less.";
+
         } else {
 
             $insertMessage = $pdo->prepare("
@@ -141,6 +173,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
+/* Retrieve messages for this order */
 
 $messageQuery = $pdo->prepare("
     SELECT
@@ -154,7 +187,6 @@ $messageQuery = $pdo->prepare("
 
 $messageQuery->execute([$orderId]);
 $messages = $messageQuery->fetchAll();
-
 
 $statusLabels = [
     "pending" => "Waiting for worker",
@@ -176,7 +208,7 @@ $statusSteps = [
 ];
 
 $currentStatus = $order["order_status"];
-$currentStep = array_search($currentStatus, $statusSteps);
+$currentStep = array_search($currentStatus, $statusSteps, true);
 
 if ($currentStep === false) {
     $currentStep = -1;
@@ -194,6 +226,7 @@ $successMessage = isset($_GET["sent"])
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -207,6 +240,7 @@ $successMessage = isset($_GET["sent"])
 <body class="tracking-page">
 
 <header class="tracking-header">
+
     <a href="<?= $backLink ?>" class="tracking-back">
         ← Back to Dashboard
     </a>
@@ -218,14 +252,19 @@ $successMessage = isset($_GET["sent"])
     <a href="logout.php" class="tracking-logout">
         Log Out
     </a>
+
 </header>
 
 <main class="tracking-container">
 
     <div class="tracking-heading">
+
         <p class="section-label">QUICKBITE DELIVERY</p>
+
         <h1>Order Tracking</h1>
+
         <p>Keep up with your delivery and stay connected.</p>
+
     </div>
 
     <?php if ($successMessage): ?>
@@ -243,6 +282,7 @@ $successMessage = isset($_GET["sent"])
     <section class="tracking-card">
 
         <div class="tracking-card-heading">
+
             <div>
                 <p class="section-label">ORDER NUMBER</p>
                 <h2>#<?= (int)$order["id"] ?></h2>
@@ -251,6 +291,7 @@ $successMessage = isset($_GET["sent"])
             <span class="order-status-badge">
                 <?= escapeOutput($statusLabels[$currentStatus] ?? $currentStatus) ?>
             </span>
+
         </div>
 
         <div class="tracking-progress">
@@ -334,7 +375,10 @@ $successMessage = isset($_GET["sent"])
 
         <p class="tracking-created">
             Request submitted:
-            <?= escapeOutput(date("M j, Y - g:i A", strtotime($order["created_at"]))) ?>
+            <?= escapeOutput(date(
+                "M j, Y - g:i A",
+                strtotime($order["created_at"])
+            )) ?>
         </p>
 
     </section>
@@ -342,6 +386,7 @@ $successMessage = isset($_GET["sent"])
     <section class="chat-card">
 
         <div class="chat-heading">
+
             <div>
                 <p class="section-label">ORDER COMMUNICATION</p>
                 <h2>Messages</h2>
@@ -349,6 +394,7 @@ $successMessage = isset($_GET["sent"])
             </div>
 
             <span class="chat-icon">💬</span>
+
         </div>
 
         <div class="chat-messages">
@@ -366,13 +412,14 @@ $successMessage = isset($_GET["sent"])
                 <?php foreach ($messages as $msg): ?>
 
                     <div class="chat-message
-                        <?= (int)$msg["sender_id"] === (int)$userId
+                        <?= (int)$msg["sender_id"] === $userId
                             ? "my-message"
                             : "other-message" ?>">
 
                         <div class="message-information">
+
                             <strong>
-                                <?= (int)$msg["sender_id"] === (int)$userId
+                                <?= (int)$msg["sender_id"] === $userId
                                     ? "You"
                                     : escapeOutput($msg["sender_name"]) ?>
                             </strong>
@@ -383,6 +430,7 @@ $successMessage = isset($_GET["sent"])
                                     strtotime($msg["sent_at"])
                                 )) ?>
                             </span>
+
                         </div>
 
                         <div class="message-bubble">
