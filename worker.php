@@ -1,8 +1,8 @@
+
 <?php
 ob_start();
 session_start();
 require_once "db.php";
-
 
 if (
     !isset($_SESSION["user_id"]) ||
@@ -14,6 +14,14 @@ if (
 
 $workerId = (int)$_SESSION["user_id"];
 
+/* Safely interpret PostgreSQL Boolean values */
+function pgBool($value): bool {
+    return $value === true ||
+           $value === 1 ||
+           $value === "1" ||
+           $value === "t" ||
+           $value === "true";
+}
 
 function endWorkerSession($message = "") {
     $_SESSION = [];
@@ -43,7 +51,6 @@ function endWorkerSession($message = "") {
     exit;
 }
 
-
 function getWorker($pdo, $workerId) {
     $stmt = $pdo->prepare("
         SELECT id, full_name, is_approved, is_available, is_suspended
@@ -58,17 +65,19 @@ function getWorker($pdo, $workerId) {
     return $stmt->fetch();
 }
 
+function escapeOutput($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
+}
+
 $worker = getWorker($pdo, $workerId);
 
-
-if (!$worker || (int)$worker["is_approved"] !== 1) {
+if (!$worker || !pgBool($worker["is_approved"])) {
     endWorkerSession("approval");
 }
 
-if ((int)$worker["is_suspended"] === 1) {
+if (pgBool($worker["is_suspended"])) {
     endWorkerSession("suspended");
 }
-
 
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
@@ -76,7 +85,6 @@ if (empty($_SESSION["csrf_token"])) {
 
 $error = "";
 $success = "";
-
 
 $nextStatuses = [
     "accepted" => "payment_collected",
@@ -97,17 +105,13 @@ $statusLabels = [
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
-    
     $worker = getWorker($pdo, $workerId);
 
-    if (
-        !$worker ||
-        (int)$worker["is_approved"] !== 1
-    ) {
+    if (!$worker || !pgBool($worker["is_approved"])) {
         endWorkerSession("approval");
     }
 
-    if ((int)$worker["is_suspended"] === 1) {
+    if (pgBool($worker["is_suspended"])) {
         endWorkerSession("suspended");
     }
 
@@ -123,18 +127,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     } elseif ($action === "toggle_availability") {
 
-        $newAvailability = (int)$worker["is_available"] === 1 ? 0 : 1;
-
         $stmt = $pdo->prepare("
             UPDATE users
-            SET is_available = ?
+            SET is_available = NOT is_available
             WHERE id = ?
             AND role = 'worker'
-            AND is_approved = 1
-            AND is_suspended = 0
+            AND is_approved = TRUE
+            AND is_suspended = FALSE
         ");
 
-        $stmt->execute([$newAvailability, $workerId]);
+        $stmt->execute([$workerId]);
 
         if ($stmt->rowCount() === 1) {
             header("Location: worker.php?success=availability");
@@ -237,25 +239,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         } else {
 
             $error = "Invalid action.";
-
         }
     }
 }
 
-
 $worker = getWorker($pdo, $workerId);
 
-if (
-    !$worker ||
-    (int)$worker["is_approved"] !== 1
-) {
+if (!$worker || !pgBool($worker["is_approved"])) {
     endWorkerSession("approval");
 }
 
-if ((int)$worker["is_suspended"] === 1) {
+if (pgBool($worker["is_suspended"])) {
     endWorkerSession("suspended");
 }
-
 
 if (isset($_GET["success"])) {
 
@@ -270,7 +266,6 @@ if (isset($_GET["success"])) {
     }
 }
 
-
 $assignedStmt = $pdo->prepare("
     SELECT d.*, u.full_name AS customer_name
     FROM delivery_requests d
@@ -282,7 +277,6 @@ $assignedStmt = $pdo->prepare("
 
 $assignedStmt->execute([$workerId]);
 $assignedOrders = $assignedStmt->fetchAll();
-
 
 $myOrdersStmt = $pdo->prepare("
     SELECT d.*, u.full_name AS customer_name
@@ -296,7 +290,6 @@ $myOrdersStmt = $pdo->prepare("
 $myOrdersStmt->execute([$workerId]);
 $myOrders = $myOrdersStmt->fetchAll();
 
-
 $activeCount = 0;
 
 foreach ($myOrders as $order) {
@@ -308,68 +301,44 @@ foreach ($myOrders as $order) {
         $activeCount++;
     }
 }
-
-function escapeOutput($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
-
 ?>
-
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
-
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Worker Dashboard | QuickBite</title>
-
     <link rel="stylesheet" href="style.css">
     <script src="script.js" defer></script>
-
 </head>
 
 <body class="worker-body">
 
 <header class="worker-header">
-
     <a href="index.php" class="logo">
         Quick<span>Bite.</span>
     </a>
 
     <div class="worker-header-right">
-
         <span class="worker-welcome">
             Hello, <?= escapeOutput($worker["full_name"]) ?>!
         </span>
 
-        <a href="logout.php" class="worker-logout">
-            Log Out
-        </a>
-
+        <a href="logout.php" class="worker-logout">Log Out</a>
     </div>
-
 </header>
 
 <main class="worker-main">
 
     <section class="worker-hero">
-
         <div>
-
             <span class="eyebrow">WORKER DASHBOARD</span>
-
             <h1>Ready to deliver?</h1>
-
-            <p>
-                Manage your assigned requests and keep students updated.
-            </p>
-
+            <p>Manage your assigned requests and keep students updated.</p>
         </div>
 
         <div class="worker-hero-icon">🛵</div>
-
     </section>
 
     <?php if ($success): ?>
@@ -384,55 +353,38 @@ function escapeOutput($value) {
         </div>
     <?php endif; ?>
 
-  
+    <?php $isAvailable = pgBool($worker["is_available"]); ?>
+
     <section class="worker-availability-card">
 
         <div class="availability-information">
-
             <span class="eyebrow">YOUR WORK STATUS</span>
 
             <h2>
-                <?= (int)$worker["is_available"] === 1
-                    ? "You're available! 🟢"
-                    : "You're unavailable 🔴" ?>
+                <?= $isAvailable ? "You're available! 🟢" : "You're unavailable 🔴" ?>
             </h2>
 
             <p>
-                <?= (int)$worker["is_available"] === 1
+                <?= $isAvailable
                     ? "Students can currently select you as their delivery worker."
                     : "Students cannot select you until you become available." ?>
             </p>
-
         </div>
 
         <form method="POST" action="worker.php">
+            <input type="hidden" name="csrf_token"
+                value="<?= escapeOutput($_SESSION["csrf_token"]) ?>">
 
-            <input
-                type="hidden"
-                name="csrf_token"
-                value="<?= escapeOutput($_SESSION["csrf_token"]) ?>"
-            >
+            <input type="hidden" name="action" value="toggle_availability">
 
-            <input
-                type="hidden"
-                name="action"
-                value="toggle_availability"
-            >
-
-            <button
-                type="submit"
-                class="availability-toggle <?= (int)$worker["is_available"] === 1 ? "available" : "unavailable" ?>"
-            >
-                <?= (int)$worker["is_available"] === 1
-                    ? "Go Unavailable"
-                    : "Go Available" ?>
+            <button type="submit"
+                class="availability-toggle <?= $isAvailable ? "available" : "unavailable" ?>">
+                <?= $isAvailable ? "Go Unavailable" : "Go Available" ?>
             </button>
-
         </form>
 
     </section>
 
-   
     <section class="worker-stats">
 
         <div class="worker-stat-card">
@@ -447,7 +399,6 @@ function escapeOutput($value) {
 
         <div class="worker-stat-card">
             <span>Completed Deliveries</span>
-
             <strong>
                 <?php
                 $completedCount = 0;
@@ -465,11 +416,9 @@ function escapeOutput($value) {
 
     </section>
 
-    
     <section class="worker-section">
 
         <div class="worker-section-heading">
-
             <div>
                 <span class="eyebrow">CUSTOMERS HAVE SELECTED YOU</span>
                 <h2>Assigned Requests</h2>
@@ -478,7 +427,6 @@ function escapeOutput($value) {
             <span class="worker-count">
                 <?= count($assignedOrders) ?> assigned
             </span>
-
         </div>
 
         <?php if (count($assignedOrders) > 0): ?>
@@ -490,7 +438,6 @@ function escapeOutput($value) {
                     <article class="worker-order-card">
 
                         <div class="worker-order-top">
-
                             <span class="worker-order-number">
                                 Request #<?= (int)$order["id"] ?>
                             </span>
@@ -498,12 +445,9 @@ function escapeOutput($value) {
                             <span class="worker-status pending">
                                 Waiting for you
                             </span>
-
                         </div>
 
-                        <h3>
-                            <?= escapeOutput($order["customer_name"]) ?>
-                        </h3>
+                        <h3><?= escapeOutput($order["customer_name"]) ?></h3>
 
                         <div class="worker-order-details">
 
@@ -532,44 +476,24 @@ function escapeOutput($value) {
                         </div>
 
                         <div class="worker-tracking-actions">
-
-                            <a
-                                href="tracking.php?id=<?= (int)$order["id"] ?>"
-                                class="worker-chat-button"
-                            >
-                                💬 Open Tracking & Chat
-                                <span>→</span>
+                            <a href="tracking.php?id=<?= (int)$order["id"] ?>"
+                                class="worker-chat-button">
+                                💬 Open Tracking & Chat <span>→</span>
                             </a>
-
                         </div>
 
                         <form method="POST" action="worker.php">
+                            <input type="hidden" name="csrf_token"
+                                value="<?= escapeOutput($_SESSION["csrf_token"]) ?>">
 
-                            <input
-                                type="hidden"
-                                name="csrf_token"
-                                value="<?= escapeOutput($_SESSION["csrf_token"]) ?>"
-                            >
+                            <input type="hidden" name="action" value="accept">
 
-                            <input
-                                type="hidden"
-                                name="action"
-                                value="accept"
-                            >
+                            <input type="hidden" name="order_id"
+                                value="<?= (int)$order["id"] ?>">
 
-                            <input
-                                type="hidden"
-                                name="order_id"
-                                value="<?= (int)$order["id"] ?>"
-                            >
-
-                            <button
-                                type="submit"
-                                class="worker-accept-button"
-                            >
+                            <button type="submit" class="worker-accept-button">
                                 Accept Delivery →
                             </button>
-
                         </form>
 
                     </article>
@@ -581,31 +505,22 @@ function escapeOutput($value) {
         <?php else: ?>
 
             <div class="worker-empty">
-
                 <span>🍟</span>
-
                 <h3>No assigned requests yet!</h3>
-
-                <p>
-                    When a student chooses you, their request will appear here.
-                </p>
-
+                <p>When a student chooses you, their request will appear here.</p>
             </div>
 
         <?php endif; ?>
 
     </section>
 
-    
     <section class="worker-section">
 
         <div class="worker-section-heading">
-
             <div>
                 <span class="eyebrow">YOUR WORK</span>
                 <h2>My Deliveries</h2>
             </div>
-
         </div>
 
         <?php if (count($myOrders) > 0): ?>
@@ -617,7 +532,6 @@ function escapeOutput($value) {
                     <article class="worker-order-card">
 
                         <div class="worker-order-top">
-
                             <span class="worker-order-number">
                                 Request #<?= (int)$order["id"] ?>
                             </span>
@@ -627,12 +541,9 @@ function escapeOutput($value) {
                                     $statusLabels[$order["order_status"]] ?? $order["order_status"]
                                 ) ?>
                             </span>
-
                         </div>
 
-                        <h3>
-                            <?= escapeOutput($order["customer_name"]) ?>
-                        </h3>
+                        <h3><?= escapeOutput($order["customer_name"]) ?></h3>
 
                         <div class="worker-order-details">
 
@@ -661,15 +572,10 @@ function escapeOutput($value) {
                         </div>
 
                         <div class="worker-tracking-actions">
-
-                            <a
-                                href="tracking.php?id=<?= (int)$order["id"] ?>"
-                                class="worker-chat-button"
-                            >
-                                💬 Open Tracking & Chat
-                                <span>→</span>
+                            <a href="tracking.php?id=<?= (int)$order["id"] ?>"
+                                class="worker-chat-button">
+                                💬 Open Tracking & Chat <span>→</span>
                             </a>
-
                         </div>
 
                         <?php if (isset($nextStatuses[$order["order_status"]])): ?>
@@ -687,28 +593,16 @@ function escapeOutput($value) {
 
                             <form method="POST" action="worker.php">
 
-                                <input
-                                    type="hidden"
-                                    name="csrf_token"
-                                    value="<?= escapeOutput($_SESSION["csrf_token"]) ?>"
-                                >
+                                <input type="hidden" name="csrf_token"
+                                    value="<?= escapeOutput($_SESSION["csrf_token"]) ?>">
 
-                                <input
-                                    type="hidden"
-                                    name="action"
-                                    value="update_status"
-                                >
+                                <input type="hidden" name="action"
+                                    value="update_status">
 
-                                <input
-                                    type="hidden"
-                                    name="order_id"
-                                    value="<?= (int)$order["id"] ?>"
-                                >
+                                <input type="hidden" name="order_id"
+                                    value="<?= (int)$order["id"] ?>">
 
-                                <button
-                                    type="submit"
-                                    class="worker-update-button"
-                                >
+                                <button type="submit" class="worker-update-button">
                                     <?= escapeOutput($buttonLabels[$nextStatus]) ?> →
                                 </button>
 
@@ -731,15 +625,9 @@ function escapeOutput($value) {
         <?php else: ?>
 
             <div class="worker-empty">
-
                 <span>🛵</span>
-
                 <h3>No active deliveries yet</h3>
-
-                <p>
-                    Accept an assigned request to start your first delivery!
-                </p>
-
+                <p>Accept an assigned request to start your first delivery!</p>
             </div>
 
         <?php endif; ?>
