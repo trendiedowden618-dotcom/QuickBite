@@ -1,16 +1,19 @@
+
 <?php
 ob_start();
 session_start();
 require_once "db.php";
+
+
 if (
     !isset($_SESSION["user_id"]) ||
-    $_SESSION["role"] !== "admin"
+    ($_SESSION["role"] ?? "") !== "admin"
 ) {
     header("Location: login.php");
     exit;
 }
 
-$adminId = (int) $_SESSION["user_id"];
+$adminId = (int)$_SESSION["user_id"];
 
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
@@ -18,6 +21,26 @@ if (empty($_SESSION["csrf_token"])) {
 
 $success = "";
 $error = "";
+
+
+function pgBool($value): bool {
+    return $value === true ||
+           $value === 1 ||
+           $value === "1" ||
+           $value === "t" ||
+           $value === "true";
+}
+
+
+function adminEscape($value): string {
+    return htmlspecialchars(
+        (string)$value,
+        ENT_QUOTES,
+        "UTF-8"
+    );
+}
+
+
 
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
@@ -28,30 +51,35 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         empty($_SESSION["csrf_token"]) ||
         !hash_equals($_SESSION["csrf_token"], $token)
     ) {
+
         $error = "Invalid request. Please refresh the page.";
 
     } else {
 
         $action = $_POST["action"] ?? "";
-        $userId = (int) ($_POST["user_id"] ?? 0);
+        $userId = (int)($_POST["user_id"] ?? 0);
 
         if ($userId <= 0) {
+
             $error = "Invalid worker account.";
 
         } elseif ($userId === $adminId) {
+
             $error = "You cannot change your own admin account.";
 
         } else {
 
-         
+           
             if ($action === "approve_worker") {
 
                 $stmt = $pdo->prepare("
                     UPDATE users
-                    SET is_approved = 1
-                    WHERE id = ? AND role = 'worker'
-                    AND is_suspended = 0
+                    SET is_approved = TRUE
+                    WHERE id = ?
+                    AND role = 'worker'
+                    AND is_suspended = FALSE
                 ");
+
                 $stmt->execute([$userId]);
 
                 $success = $stmt->rowCount()
@@ -60,15 +88,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-       
+          
             elseif ($action === "reject_worker") {
 
                 $stmt = $pdo->prepare("
                     DELETE FROM users
                     WHERE id = ?
                     AND role = 'worker'
-                    AND is_approved = 0
+                    AND is_approved = FALSE
                 ");
+
                 $stmt->execute([$userId]);
 
                 $success = $stmt->rowCount()
@@ -77,7 +106,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-           
+          
             elseif ($action === "toggle_availability") {
 
                 $stmt = $pdo->prepare("
@@ -85,9 +114,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     SET is_available = NOT is_available
                     WHERE id = ?
                     AND role = 'worker'
-                    AND is_approved = 1
-                    AND is_suspended = 0
+                    AND is_approved = TRUE
+                    AND is_suspended = FALSE
                 ");
+
                 $stmt->execute([$userId]);
 
                 $success = $stmt->rowCount()
@@ -96,32 +126,36 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-    
+           
             elseif ($action === "suspend_worker") {
 
+              
                 $check = $pdo->prepare("
                     SELECT COUNT(*)
                     FROM delivery_requests
                     WHERE worker_id = ?
                     AND order_status NOT IN ('delivered', 'cancelled')
                 ");
+
                 $check->execute([$userId]);
 
-                $activeAssignments = (int) $check->fetchColumn();
+                $activeAssignments = (int)$check->fetchColumn();
 
                 if ($activeAssignments > 0) {
+
                     $error = "This worker has active orders. Resolve those orders before suspending the account.";
 
                 } else {
 
                     $stmt = $pdo->prepare("
                         UPDATE users
-                        SET is_suspended = 1,
-                            is_available = 0
+                        SET is_suspended = TRUE,
+                            is_available = FALSE
                         WHERE id = ?
                         AND role = 'worker'
-                        AND is_approved = 1
+                        AND is_approved = TRUE
                     ");
+
                     $stmt->execute([$userId]);
 
                     $success = $stmt->rowCount()
@@ -131,17 +165,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
-
+          
             elseif ($action === "restore_worker") {
 
                 $stmt = $pdo->prepare("
                     UPDATE users
-                    SET is_suspended = 0,
-                        is_available = 0
+                    SET is_suspended = FALSE,
+                        is_available = FALSE
                     WHERE id = ?
                     AND role = 'worker'
-                    AND is_approved = 1
+                    AND is_approved = TRUE
                 ");
+
                 $stmt->execute([$userId]);
 
                 $success = $stmt->rowCount()
@@ -150,35 +185,41 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             }
 
+          
             elseif ($action === "edit_worker") {
 
                 $fullName = trim($_POST["full_name"] ?? "");
                 $email = strtolower(trim($_POST["email"] ?? ""));
 
                 if ($fullName === "" || strlen($fullName) > 100) {
+
                     $error = "Enter a valid worker name (maximum 100 characters).";
 
                 } elseif (
                     !filter_var($email, FILTER_VALIDATE_EMAIL) ||
                     strlen($email) > 150
                 ) {
+
                     $error = "Enter a valid email address.";
 
-                } elseif (
-                    !str_ends_with($email, "@tamcc.edu.gd")
-                ) {
+                } elseif (!str_ends_with($email, "@tamcc.edu.gd")) {
+
                     $error = "Worker email must use a TAMCC email address.";
 
                 } else {
 
                     $checkEmail = $pdo->prepare("
-                        SELECT id FROM users
-                        WHERE email = ? AND id != ?
+                        SELECT id
+                        FROM users
+                        WHERE email = ?
+                        AND id != ?
                         LIMIT 1
                     ");
+
                     $checkEmail->execute([$email, $userId]);
 
                     if ($checkEmail->fetch()) {
+
                         $error = "That email address is already being used.";
 
                     } else {
@@ -190,6 +231,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                             WHERE id = ?
                             AND role = 'worker'
                         ");
+
                         $stmt->execute([
                             $fullName,
                             $email,
@@ -203,52 +245,64 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             }
 
             else {
+
                 $error = "Invalid action.";
             }
         }
     }
 }
 
-$totalUsers = (int) $pdo->query("
-    SELECT COUNT(*) FROM users
+
+
+
+$totalUsers = (int)$pdo->query("
+    SELECT COUNT(*)
+    FROM users
     WHERE role IN ('student', 'worker')
 ")->fetchColumn();
 
-$totalStudents = (int) $pdo->query("
-    SELECT COUNT(*) FROM users
+$totalStudents = (int)$pdo->query("
+    SELECT COUNT(*)
+    FROM users
     WHERE role = 'student'
 ")->fetchColumn();
 
-$totalWorkers = (int) $pdo->query("
-    SELECT COUNT(*) FROM users
+$totalWorkers = (int)$pdo->query("
+    SELECT COUNT(*)
+    FROM users
     WHERE role = 'worker'
-    AND is_approved = 1
-    AND is_suspended = 0
+    AND is_approved = TRUE
+    AND is_suspended = FALSE
 ")->fetchColumn();
 
-$pendingWorkers = (int) $pdo->query("
-    SELECT COUNT(*) FROM users
+$pendingWorkers = (int)$pdo->query("
+    SELECT COUNT(*)
+    FROM users
     WHERE role = 'worker'
-    AND is_approved = 0
+    AND is_approved = FALSE
 ")->fetchColumn();
 
-$suspendedWorkers = (int) $pdo->query("
-    SELECT COUNT(*) FROM users
+$suspendedWorkers = (int)$pdo->query("
+    SELECT COUNT(*)
+    FROM users
     WHERE role = 'worker'
-    AND is_suspended = 1
+    AND is_suspended = TRUE
 ")->fetchColumn();
 
-$totalOrders = (int) $pdo->query("
-    SELECT COUNT(*) FROM delivery_requests
+$totalOrders = (int)$pdo->query("
+    SELECT COUNT(*)
+    FROM delivery_requests
 ")->fetchColumn();
 
-$activeOrders = (int) $pdo->query("
-    SELECT COUNT(*) FROM delivery_requests
+$activeOrders = (int)$pdo->query("
+    SELECT COUNT(*)
+    FROM delivery_requests
     WHERE order_status NOT IN ('delivered', 'cancelled')
 ")->fetchColumn();
 
-$completedOrders = (int) $pdo->query("
-    SELECT COUNT(*) FROM delivery_requests
+$completedOrders = (int)$pdo->query("
+    SELECT COUNT(*)
+    FROM delivery_requests
     WHERE order_status = 'delivered'
 ")->fetchColumn();
 
@@ -277,8 +331,8 @@ if ($showStudents) {
         FROM users u
         WHERE u.role = 'student'
         AND (
-            u.full_name LIKE ?
-            OR u.email LIKE ?
+            u.full_name ILIKE ?
+            OR u.email ILIKE ?
         )
         ORDER BY u.created_at DESC
     ");
@@ -297,18 +351,25 @@ $pendingApplications = $pdo->query("
     SELECT id, full_name, email, created_at
     FROM users
     WHERE role = 'worker'
-    AND is_approved = 0
+    AND is_approved = FALSE
     ORDER BY created_at DESC
 ")->fetchAll();
 
 
+
 $workers = $pdo->query("
-    SELECT id, full_name, email,
-           is_approved, is_available, is_suspended
+    SELECT
+        id,
+        full_name,
+        email,
+        is_approved,
+        is_available,
+        is_suspended
     FROM users
     WHERE role = 'worker'
     ORDER BY created_at DESC
 ")->fetchAll();
+
 
 
 $orders = $pdo->query("
@@ -322,8 +383,10 @@ $orders = $pdo->query("
         customer.full_name AS customer_name,
         worker.full_name AS worker_name
     FROM delivery_requests d
-    JOIN users customer ON d.customer_id = customer.id
-    LEFT JOIN users worker ON d.worker_id = worker.id
+    JOIN users customer
+        ON d.customer_id = customer.id
+    LEFT JOIN users worker
+        ON d.worker_id = worker.id
     ORDER BY d.created_at DESC
     LIMIT 50
 ")->fetchAll();
@@ -334,12 +397,15 @@ $orders = $pdo->query("
 <html lang="en">
 
 <head>
+
     <meta charset="UTF-8">
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Admin Dashboard | QuickBite</title>
 
     <link rel="stylesheet" href="style.css">
+
 </head>
 
 <body>
@@ -347,29 +413,47 @@ $orders = $pdo->query("
 <div class="dashboard-container">
 
     <header class="dashboard-header">
+
         <div>
-            <p class="dashboard-label">QUICKBITE ADMINISTRATION</p>
-            <h1>Welcome, <?= htmlspecialchars($_SESSION["full_name"]) ?>!</h1>
+
+            <p class="dashboard-label">
+                QUICKBITE ADMINISTRATION
+            </p>
+
+            <h1>
+                Welcome, <?= adminEscape($_SESSION["full_name"]) ?>!
+            </h1>
+
             <p>Manage your campus delivery platform.</p>
+
         </div>
 
-        <a href="logout.php" class="logout-button">Log Out</a>
+        <a href="logout.php" class="logout-button">
+            Log Out
+        </a>
+
     </header>
 
+
     <?php if ($success): ?>
+
         <div class="success-message">
-            <?= htmlspecialchars($success) ?>
+            <?= adminEscape($success) ?>
         </div>
+
     <?php endif; ?>
+
 
     <?php if ($error): ?>
+
         <div class="error-message">
-            <?= htmlspecialchars($error) ?>
+            <?= adminEscape($error) ?>
         </div>
+
     <?php endif; ?>
 
 
- 
+
     <section class="dashboard-stats">
 
         <div class="stat-card">
@@ -377,10 +461,11 @@ $orders = $pdo->query("
             <strong><?= $totalUsers ?></strong>
         </div>
 
-       
-        <a href="admin.php?view=students#student-list"
-           class="stat-card student-stat-card"
-           style="text-decoration: none; color: inherit;">
+        <a
+            href="admin.php?view=students#student-list"
+            class="stat-card student-stat-card"
+            style="text-decoration:none; color:inherit;"
+        >
 
             <h3>Students</h3>
             <strong><?= $totalStudents ?></strong>
@@ -421,105 +506,138 @@ $orders = $pdo->query("
     </section>
 
 
-   
+  
+
     <?php if ($showStudents): ?>
 
-    <section class="dashboard-section" id="student-list">
+        <section class="dashboard-section" id="student-list">
 
-        <div class="section-heading">
-            <div>
-                <h2>Registered Students</h2>
-                <p>View the students who have registered with QuickBite.</p>
-            </div>
+            <div class="section-heading">
 
-            <span><?= count($students) ?> found</span>
-        </div>
-
-     
-        <form method="GET" action="admin.php" class="student-search-form">
-
-            <input type="hidden" name="view" value="students">
-
-            <input
-                type="search"
-                name="search"
-                placeholder="Search by student name or email..."
-                value="<?= htmlspecialchars($studentSearch) ?>"
-            >
-
-            <button type="submit" class="primary-button">
-                Search
-            </button>
-
-            <?php if ($studentSearch !== ""): ?>
-                <a href="admin.php?view=students#student-list"
-                   class="secondary-button">
-                    Clear
-                </a>
-            <?php endif; ?>
-
-        </form>
-
-
-        <?php if (empty($students)): ?>
-
-            <p>No students found.</p>
-
-        <?php else: ?>
-
-            <?php foreach ($students as $student): ?>
-
-                <div class="admin-user-card">
-
-                    <div>
-                        <h3><?= htmlspecialchars($student["full_name"]) ?></h3>
-
-                        <p><?= htmlspecialchars($student["email"]) ?></p>
-
-                        <small>
-                            Student ID: <?= (int)$student["id"] ?>
-                        </small>
-
-                        <br>
-
-                        <small>
-                            Registered:
-                            <?= htmlspecialchars($student["created_at"]) ?>
-                        </small>
-                    </div>
-
-                    <div class="student-order-count">
-                        <strong>
-                            <?= (int)$student["total_orders"] ?>
-                        </strong>
-                        <small>
-                            <?= (int)$student["total_orders"] === 1
-                                ? "Order"
-                                : "Orders" ?>
-                        </small>
-                    </div>
-
+                <div>
+                    <h2>Registered Students</h2>
+                    <p>View the students who have registered with QuickBite.</p>
                 </div>
 
-            <?php endforeach; ?>
+                <span><?= count($students) ?> found</span>
 
-        <?php endif; ?>
+            </div>
 
-        <a href="admin.php" class="secondary-button student-back-button">
-            ← Back to Dashboard
-        </a>
 
-    </section>
+            <form
+                method="GET"
+                action="admin.php"
+                class="student-search-form"
+            >
+
+                <input
+                    type="hidden"
+                    name="view"
+                    value="students"
+                >
+
+                <input
+                    type="search"
+                    name="search"
+                    placeholder="Search by student name or email..."
+                    value="<?= adminEscape($studentSearch) ?>"
+                >
+
+                <button type="submit" class="primary-button">
+                    Search
+                </button>
+
+                <?php if ($studentSearch !== ""): ?>
+
+                    <a
+                        href="admin.php?view=students#student-list"
+                        class="secondary-button"
+                    >
+                        Clear
+                    </a>
+
+                <?php endif; ?>
+
+            </form>
+
+
+            <?php if (empty($students)): ?>
+
+                <p>No students found.</p>
+
+            <?php else: ?>
+
+                <?php foreach ($students as $student): ?>
+
+                    <div class="admin-user-card">
+
+                        <div>
+
+                            <h3>
+                                <?= adminEscape($student["full_name"]) ?>
+                            </h3>
+
+                            <p>
+                                <?= adminEscape($student["email"]) ?>
+                            </p>
+
+                            <small>
+                                Student ID: <?= (int)$student["id"] ?>
+                            </small>
+
+                            <br>
+
+                            <small>
+                                Registered:
+                                <?= adminEscape($student["created_at"]) ?>
+                            </small>
+
+                        </div>
+
+                        <div class="student-order-count">
+
+                            <strong>
+                                <?= (int)$student["total_orders"] ?>
+                            </strong>
+
+                            <small>
+                                <?= (int)$student["total_orders"] === 1
+                                    ? "Order"
+                                    : "Orders" ?>
+                            </small>
+
+                        </div>
+
+                    </div>
+
+                <?php endforeach; ?>
+
+            <?php endif; ?>
+
+
+            <a
+                href="admin.php"
+                class="secondary-button student-back-button"
+            >
+                ← Back to Dashboard
+            </a>
+
+        </section>
 
     <?php endif; ?>
 
 
+ 
     <section class="dashboard-section">
 
         <div class="section-heading">
+
             <h2>Worker Applications</h2>
+
             <span><?= $pendingWorkers ?> pending</span>
+
         </div>
+
 
         <?php if (empty($pendingApplications)): ?>
 
@@ -532,39 +650,79 @@ $orders = $pdo->query("
                 <div class="admin-user-card">
 
                     <div>
-                        <h3><?= htmlspecialchars($worker["full_name"]) ?></h3>
-                        <p><?= htmlspecialchars($worker["email"]) ?></p>
+
+                        <h3>
+                            <?= adminEscape($worker["full_name"]) ?>
+                        </h3>
+
+                        <p>
+                            <?= adminEscape($worker["email"]) ?>
+                        </p>
+
                         <small>
-                            Applied: <?= htmlspecialchars($worker["created_at"]) ?>
+                            Applied:
+                            <?= adminEscape($worker["created_at"]) ?>
                         </small>
+
                     </div>
+
 
                     <div class="admin-actions">
 
                         <form method="POST">
-                            <input type="hidden" name="csrf_token"
-                                value="<?= htmlspecialchars($_SESSION["csrf_token"]) ?>">
-                            <input type="hidden" name="action" value="approve_worker">
-                            <input type="hidden" name="user_id"
-                                value="<?= (int)$worker["id"] ?>">
+
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="<?= adminEscape($_SESSION["csrf_token"]) ?>"
+                            >
+
+                            <input
+                                type="hidden"
+                                name="action"
+                                value="approve_worker"
+                            >
+
+                            <input
+                                type="hidden"
+                                name="user_id"
+                                value="<?= (int)$worker["id"] ?>"
+                            >
 
                             <button type="submit" class="primary-button">
                                 Approve
                             </button>
+
                         </form>
 
-                        <form method="POST"
-                            onsubmit="return confirm('Permanently remove this pending application?');">
 
-                            <input type="hidden" name="csrf_token"
-                                value="<?= htmlspecialchars($_SESSION["csrf_token"]) ?>">
-                            <input type="hidden" name="action" value="reject_worker">
-                            <input type="hidden" name="user_id"
-                                value="<?= (int)$worker["id"] ?>">
+                        <form
+                            method="POST"
+                            onsubmit="return confirm('Permanently remove this pending application?');"
+                        >
+
+                            <input
+                                type="hidden"
+                                name="csrf_token"
+                                value="<?= adminEscape($_SESSION["csrf_token"]) ?>"
+                            >
+
+                            <input
+                                type="hidden"
+                                name="action"
+                                value="reject_worker"
+                            >
+
+                            <input
+                                type="hidden"
+                                name="user_id"
+                                value="<?= (int)$worker["id"] ?>"
+                            >
 
                             <button type="submit" class="danger-button">
                                 Reject
                             </button>
+
                         </form>
 
                     </div>
@@ -578,9 +736,11 @@ $orders = $pdo->query("
     </section>
 
 
+
     <section class="dashboard-section">
 
         <h2>Manage Workers</h2>
+
 
         <?php if (empty($workers)): ?>
 
@@ -590,34 +750,63 @@ $orders = $pdo->query("
 
             <?php foreach ($workers as $worker): ?>
 
+                <?php
+                    $approved = pgBool($worker["is_approved"]);
+                    $available = pgBool($worker["is_available"]);
+                    $suspended = pgBool($worker["is_suspended"]);
+                ?>
+
                 <div class="admin-user-card">
 
                     <div>
-                        <h3><?= htmlspecialchars($worker["full_name"]) ?></h3>
-                        <p><?= htmlspecialchars($worker["email"]) ?></p>
+
+                        <h3>
+                            <?= adminEscape($worker["full_name"]) ?>
+                        </h3>
+
+                        <p>
+                            <?= adminEscape($worker["email"]) ?>
+                        </p>
 
                         <small>
-                            <?php if (!$worker["is_approved"]): ?>
+
+                            <?php if (!$approved): ?>
+
                                 Pending approval
-                            <?php elseif ($worker["is_suspended"]): ?>
+
+                            <?php elseif ($suspended): ?>
+
                                 Suspended
+
                             <?php else: ?>
+
                                 Approved
+
                             <?php endif; ?>
 
                             ·
 
-                            <?php if ($worker["is_suspended"]): ?>
+                            <?php if ($suspended): ?>
+
                                 Not available
+
                             <?php else: ?>
-                                <?= $worker["is_available"] ? "Available" : "Unavailable" ?>
+
+                                <?= $available ? "Available" : "Unavailable" ?>
+
                             <?php endif; ?>
+
                         </small>
+
                     </div>
 
-                    <?php if ($worker["is_approved"]): ?>
+
+                    <?php if ($approved): ?>
 
                         <div class="admin-actions">
+
+
+                           
 
                             <details class="admin-edit-details">
 
@@ -625,28 +814,53 @@ $orders = $pdo->query("
                                     Edit Details
                                 </summary>
 
-                                <form method="POST" class="admin-edit-form">
+                                <form
+                                    method="POST"
+                                    class="admin-edit-form"
+                                >
 
-                                    <input type="hidden" name="csrf_token"
-                                        value="<?= htmlspecialchars($_SESSION["csrf_token"]) ?>">
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="<?= adminEscape($_SESSION["csrf_token"]) ?>"
+                                    >
 
-                                    <input type="hidden" name="action"
-                                        value="edit_worker">
+                                    <input
+                                        type="hidden"
+                                        name="action"
+                                        value="edit_worker"
+                                    >
 
-                                    <input type="hidden" name="user_id"
-                                        value="<?= (int)$worker["id"] ?>">
+                                    <input
+                                        type="hidden"
+                                        name="user_id"
+                                        value="<?= (int)$worker["id"] ?>"
+                                    >
 
                                     <label>Full Name</label>
-                                    <input type="text" name="full_name"
-                                        value="<?= htmlspecialchars($worker["full_name"]) ?>"
-                                        maxlength="100" required>
+
+                                    <input
+                                        type="text"
+                                        name="full_name"
+                                        value="<?= adminEscape($worker["full_name"]) ?>"
+                                        maxlength="100"
+                                        required
+                                    >
 
                                     <label>Email Address</label>
-                                    <input type="email" name="email"
-                                        value="<?= htmlspecialchars($worker["email"]) ?>"
-                                        maxlength="150" required>
 
-                                    <button type="submit" class="primary-button">
+                                    <input
+                                        type="email"
+                                        name="email"
+                                        value="<?= adminEscape($worker["email"]) ?>"
+                                        maxlength="150"
+                                        required
+                                    >
+
+                                    <button
+                                        type="submit"
+                                        class="primary-button"
+                                    >
                                         Save Changes
                                     </button>
 
@@ -654,21 +868,35 @@ $orders = $pdo->query("
 
                             </details>
 
-                            
-                            <?php if (!$worker["is_suspended"]): ?>
+
+                           
+
+                            <?php if (!$suspended): ?>
 
                                 <form method="POST">
 
-                                    <input type="hidden" name="csrf_token"
-                                        value="<?= htmlspecialchars($_SESSION["csrf_token"]) ?>">
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="<?= adminEscape($_SESSION["csrf_token"]) ?>"
+                                    >
 
-                                    <input type="hidden" name="action"
-                                        value="toggle_availability">
+                                    <input
+                                        type="hidden"
+                                        name="action"
+                                        value="toggle_availability"
+                                    >
 
-                                    <input type="hidden" name="user_id"
-                                        value="<?= (int)$worker["id"] ?>">
+                                    <input
+                                        type="hidden"
+                                        name="user_id"
+                                        value="<?= (int)$worker["id"] ?>"
+                                    >
 
-                                    <button type="submit" class="secondary-button">
+                                    <button
+                                        type="submit"
+                                        class="secondary-button"
+                                    >
                                         Toggle Availability
                                     </button>
 
@@ -676,21 +904,37 @@ $orders = $pdo->query("
 
                             <?php endif; ?>
 
-                            <?php if ($worker["is_suspended"]): ?>
 
-                                <form method="POST"
-                                    onsubmit="return confirm('Restore this worker account?');">
 
-                                    <input type="hidden" name="csrf_token"
-                                        value="<?= htmlspecialchars($_SESSION["csrf_token"]) ?>">
+                            <?php if ($suspended): ?>
 
-                                    <input type="hidden" name="action"
-                                        value="restore_worker">
+                                <form
+                                    method="POST"
+                                    onsubmit="return confirm('Restore this worker account?');"
+                                >
 
-                                    <input type="hidden" name="user_id"
-                                        value="<?= (int)$worker["id"] ?>">
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="<?= adminEscape($_SESSION["csrf_token"]) ?>"
+                                    >
 
-                                    <button type="submit" class="primary-button">
+                                    <input
+                                        type="hidden"
+                                        name="action"
+                                        value="restore_worker"
+                                    >
+
+                                    <input
+                                        type="hidden"
+                                        name="user_id"
+                                        value="<?= (int)$worker["id"] ?>"
+                                    >
+
+                                    <button
+                                        type="submit"
+                                        class="primary-button"
+                                    >
                                         Restore Worker
                                     </button>
 
@@ -698,19 +942,33 @@ $orders = $pdo->query("
 
                             <?php else: ?>
 
-                                <form method="POST"
-                                    onsubmit="return confirm('Suspend this worker? They will no longer be able to log in or accept orders.');">
+                                <form
+                                    method="POST"
+                                    onsubmit="return confirm('Suspend this worker? They will no longer be able to log in or accept orders.');"
+                                >
 
-                                    <input type="hidden" name="csrf_token"
-                                        value="<?= htmlspecialchars($_SESSION["csrf_token"]) ?>">
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="<?= adminEscape($_SESSION["csrf_token"]) ?>"
+                                    >
 
-                                    <input type="hidden" name="action"
-                                        value="suspend_worker">
+                                    <input
+                                        type="hidden"
+                                        name="action"
+                                        value="suspend_worker"
+                                    >
 
-                                    <input type="hidden" name="user_id"
-                                        value="<?= (int)$worker["id"] ?>">
+                                    <input
+                                        type="hidden"
+                                        name="user_id"
+                                        value="<?= (int)$worker["id"] ?>"
+                                    >
 
-                                    <button type="submit" class="danger-button">
+                                    <button
+                                        type="submit"
+                                        class="danger-button"
+                                    >
                                         Suspend Worker
                                     </button>
 
@@ -731,10 +989,12 @@ $orders = $pdo->query("
     </section>
 
 
-  
+
+
     <section class="dashboard-section">
 
         <h2>All Delivery Orders</h2>
+
 
         <?php if (empty($orders)): ?>
 
@@ -747,42 +1007,55 @@ $orders = $pdo->query("
                 <div class="admin-order-card">
 
                     <div class="order-card-heading">
-                        <h3>Order #<?= (int)$order["id"] ?></h3>
+
+                        <h3>
+                            Order #<?= (int)$order["id"] ?>
+                        </h3>
 
                         <span class="order-status">
-                            <?= htmlspecialchars(
-                                ucwords(str_replace("_", " ", $order["order_status"]))
+                            <?= adminEscape(
+                                ucwords(
+                                    str_replace(
+                                        "_",
+                                        " ",
+                                        $order["order_status"]
+                                    )
+                                )
                             ) ?>
                         </span>
+
                     </div>
+
 
                     <p>
                         <strong>Student:</strong>
-                        <?= htmlspecialchars($order["customer_name"]) ?>
+                        <?= adminEscape($order["customer_name"]) ?>
                     </p>
 
                     <p>
                         <strong>Worker:</strong>
-                        <?= htmlspecialchars($order["worker_name"] ?? "Not assigned") ?>
+                        <?= adminEscape(
+                            $order["worker_name"] ?? "Not assigned"
+                        ) ?>
                     </p>
 
                     <p>
                         <strong>Food:</strong>
-                        <?= htmlspecialchars($order["order_description"]) ?>
+                        <?= adminEscape($order["order_description"]) ?>
                     </p>
 
                     <p>
                         <strong>Pickup:</strong>
-                        <?= htmlspecialchars($order["pickup_location"]) ?>
+                        <?= adminEscape($order["pickup_location"]) ?>
                     </p>
 
                     <p>
                         <strong>Delivery:</strong>
-                        <?= htmlspecialchars($order["delivery_location"]) ?>
+                        <?= adminEscape($order["delivery_location"]) ?>
                     </p>
 
                     <small>
-                        <?= htmlspecialchars($order["created_at"]) ?>
+                        <?= adminEscape($order["created_at"]) ?>
                     </small>
 
                 </div>
