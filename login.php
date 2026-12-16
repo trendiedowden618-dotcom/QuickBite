@@ -1,3 +1,4 @@
+
 <?php
 ob_start();
 session_start();
@@ -6,15 +7,15 @@ require_once "db.php";
 $error = "";
 $success = "";
 
-
 if (isset($_GET["registered"])) {
+
     if ($_GET["registered"] === "student") {
         $success = "Your account was created successfully! You can now log in.";
+
     } elseif ($_GET["registered"] === "worker") {
         $success = "Your worker application was submitted! You can log in after admin approval.";
     }
 }
-
 
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
@@ -30,9 +31,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         empty($_SESSION["csrf_token"]) ||
         !hash_equals($_SESSION["csrf_token"], $token)
     ) {
+
         $error = "Invalid request. Please refresh the page.";
 
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+
         $error = "Please enter a valid email address.";
 
     } else {
@@ -40,7 +43,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         try {
 
             $stmt = $pdo->prepare("
-                SELECT *
+                SELECT
+                    id,
+                    full_name,
+                    email,
+                    password,
+                    role,
+                    is_approved,
+                    is_suspended
                 FROM users
                 WHERE email = :email
                 LIMIT 1
@@ -54,31 +64,33 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             if ($user && password_verify($password, $user["password"])) {
 
-             
+                // Check whether the worker is suspended.
                 if (
                     $user["role"] === "worker" &&
-                    (int)$user["is_suspended"] === 1
+                    (bool)$user["is_suspended"]
                 ) {
+
                     $error = "Your worker account has been suspended. Please contact the administrator.";
 
-               
+                // Check whether the worker has been approved.
                 } elseif (
                     $user["role"] === "worker" &&
-                    (int)$user["is_approved"] !== 1
+                    !(bool)$user["is_approved"]
                 ) {
+
                     $error = "Your worker application is still awaiting admin approval.";
 
-                
                 } elseif (!in_array(
                     $user["role"],
                     ["student", "worker", "admin"],
                     true
                 )) {
+
                     $error = "Invalid account permissions.";
 
                 } else {
 
-                   
+                    // Secure the login session.
                     session_regenerate_id(true);
 
                     $_SESSION["user_id"] = (int)$user["id"];
@@ -86,26 +98,33 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     $_SESSION["email"] = $user["email"];
                     $_SESSION["role"] = $user["role"];
 
+                    // Redirect according to account type.
                     if ($user["role"] === "admin") {
+
                         header("Location: admin.php");
                         exit;
 
                     } elseif ($user["role"] === "student") {
+
                         header("Location: dashboard.php");
                         exit;
 
                     } elseif ($user["role"] === "worker") {
+
                         header("Location: worker.php");
                         exit;
                     }
                 }
 
             } else {
+
                 $error = "Incorrect email or password. Please try again.";
             }
 
         } catch (PDOException $e) {
+
             error_log($e->getMessage());
+
             $error = "Something went wrong. Please try again.";
         }
     }
@@ -148,15 +167,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         </p>
 
         <?php if ($success): ?>
+
             <div class="success-message">
-                <?= htmlspecialchars($success) ?>
+                <?= htmlspecialchars($success, ENT_QUOTES, "UTF-8") ?>
             </div>
+
         <?php endif; ?>
 
         <?php if ($error): ?>
+
             <div class="error-message">
-                <?= htmlspecialchars($error) ?>
+                <?= htmlspecialchars($error, ENT_QUOTES, "UTF-8") ?>
             </div>
+
         <?php endif; ?>
 
         <form method="POST" action="login.php">
@@ -164,7 +187,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             <input
                 type="hidden"
                 name="csrf_token"
-                value="<?= htmlspecialchars($_SESSION["csrf_token"]) ?>"
+                value="<?= htmlspecialchars($_SESSION["csrf_token"], ENT_QUOTES, "UTF-8") ?>"
             >
 
             <label>Email Address</label>
