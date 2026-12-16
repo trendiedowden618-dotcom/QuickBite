@@ -1,8 +1,8 @@
+
 <?php
 ob_start();
 session_start();
 require_once "db.php";
-
 
 if (
     !isset($_SESSION["user_id"]) ||
@@ -20,7 +20,6 @@ if (empty($_SESSION["csrf_token"])) {
 }
 
 $error = "";
-
 
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
@@ -50,7 +49,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 $pdo->beginTransaction();
 
-              
                 $checkOrder = $pdo->prepare("
                     SELECT id
                     FROM delivery_requests
@@ -61,7 +59,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 ");
 
                 $checkOrder->execute([$orderId, $customerId]);
-
                 $orderToDelete = $checkOrder->fetch();
 
                 if (!$orderToDelete) {
@@ -72,14 +69,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 } else {
 
-                    $deleteMessages = $pdo->prepare("
-                        DELETE FROM messages
-                        WHERE order_id = ?
-                    ");
+                   
 
-                    $deleteMessages->execute([$orderId]);
-
-                    
                     $deleteOrder = $pdo->prepare("
                         DELETE FROM delivery_requests
                         WHERE id = ?
@@ -121,7 +112,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     } else {
 
-        
         $workerId = filter_input(
             INPUT_POST,
             "worker_id",
@@ -158,20 +148,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 $pdo->beginTransaction();
 
-               
                 $checkWorker = $pdo->prepare("
                     SELECT id
                     FROM users
                     WHERE id = ?
                     AND role = 'worker'
-                    AND is_approved = 1
-                    AND is_available = 1
-                    AND is_suspended = 0
+                    AND is_approved = TRUE
+                    AND is_available = TRUE
+                    AND is_suspended = FALSE
                     FOR UPDATE
                 ");
 
                 $checkWorker->execute([$workerId]);
-
                 $selectedWorker = $checkWorker->fetch();
 
                 if (!$selectedWorker) {
@@ -225,17 +213,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 }
 
 
+
 $workerStmt = $pdo->query("
     SELECT id, full_name
     FROM users
     WHERE role = 'worker'
-    AND is_approved = 1
-    AND is_available = 1
-    AND is_suspended = 0
+    AND is_approved = TRUE
+    AND is_available = TRUE
+    AND is_suspended = FALSE
     ORDER BY full_name ASC
 ");
 
 $availableWorkers = $workerStmt->fetchAll();
+
 
 
 $stmt = $pdo->prepare("
@@ -249,9 +239,7 @@ $stmt = $pdo->prepare("
 ");
 
 $stmt->execute([$customerId]);
-
 $orders = $stmt->fetchAll();
-
 
 $activeCount = 0;
 
@@ -269,7 +257,6 @@ foreach ($orders as $order) {
 function quickBiteEscape($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
 }
-
 
 function orderStatusLabel($status) {
 
@@ -321,7 +308,6 @@ function orderStatusLabel($status) {
     <section class="dashboard-welcome">
 
         <div>
-
             <p class="eyebrow">MADE FOR THE TAMCC COMMUNITY</p>
 
             <h1>
@@ -332,7 +318,6 @@ function orderStatusLabel($status) {
             <p>
                 Hungry? Let QuickBite bring your food to you.
             </p>
-
         </div>
 
         <div class="welcome-icon">🥡</div>
@@ -342,62 +327,50 @@ function orderStatusLabel($status) {
     <section class="dashboard-stats">
 
         <div class="stat-card">
-
             <span class="stat-icon">📦</span>
 
             <div>
                 <p>My Orders</p>
                 <h2><?= count($orders) ?></h2>
             </div>
-
         </div>
 
         <div class="stat-card">
-
             <span class="stat-icon">🚴</span>
 
             <div>
                 <p>Active Orders</p>
                 <h2><?= $activeCount ?></h2>
             </div>
-
         </div>
 
         <div class="stat-card">
-
             <span class="stat-icon">🧡</span>
 
             <div>
                 <p>QuickBite</p>
                 <h2>Ready!</h2>
             </div>
-
         </div>
 
     </section>
 
     <?php if (isset($_GET["sent"])): ?>
-
         <div class="dashboard-success">
             Your request has been submitted to your selected worker! 🎉
         </div>
-
     <?php endif; ?>
 
     <?php if (isset($_GET["deleted"])): ?>
-
         <div class="dashboard-success">
             Your order has been deleted successfully! 🗑️
         </div>
-
     <?php endif; ?>
 
     <?php if ($error !== ""): ?>
-
         <div class="dashboard-error">
             <?= quickBiteEscape($error) ?>
         </div>
-
     <?php endif; ?>
 
     <section class="request-section" id="request">
@@ -405,7 +378,6 @@ function orderStatusLabel($status) {
         <div class="section-heading">
 
             <div>
-
                 <p class="eyebrow">LET'S GET YOU FED</p>
 
                 <h2>Place a food request</h2>
@@ -414,7 +386,6 @@ function orderStatusLabel($status) {
                     Tell us what you want, choose your worker and
                     let us handle the rest.
                 </p>
-
             </div>
 
             <span class="section-emoji">🍔</span>
@@ -423,11 +394,8 @@ function orderStatusLabel($status) {
 
         <form method="POST" action="dashboard.php" class="request-form">
 
-            <input
-                type="hidden"
-                name="csrf_token"
-                value="<?= quickBiteEscape($_SESSION["csrf_token"]) ?>"
-            >
+            <input type="hidden" name="csrf_token"
+                value="<?= quickBiteEscape($_SESSION["csrf_token"]) ?>">
 
             <div class="form-group">
 
@@ -528,13 +496,8 @@ function orderStatusLabel($status) {
             <div class="form-group">
 
                 <label for="instructions">
-
                     Extra instructions
-
-                    <span class="optional-label">
-                        (Optional)
-                    </span>
-
+                    <span class="optional-label">(Optional)</span>
                 </label>
 
                 <textarea
@@ -546,14 +509,12 @@ function orderStatusLabel($status) {
             </div>
 
             <div class="request-notice">
-
                 <span>💵</span>
 
                 <p>
                     Payment is made in cash to your delivery worker.
                     Please have your payment ready when they arrive.
                 </p>
-
             </div>
 
             <button
@@ -561,9 +522,7 @@ function orderStatusLabel($status) {
                 class="submit-request-button"
                 <?= count($availableWorkers) === 0 ? "disabled" : "" ?>
             >
-
                 Submit Food Request <span>→</span>
-
             </button>
 
         </form>
@@ -575,7 +534,6 @@ function orderStatusLabel($status) {
         <div class="section-heading">
 
             <div>
-
                 <p class="eyebrow">KEEP AN EYE ON IT</p>
 
                 <h2>My orders</h2>
@@ -583,7 +541,6 @@ function orderStatusLabel($status) {
                 <p>
                     Follow the progress of your food requests.
                 </p>
-
             </div>
 
         </div>
@@ -599,7 +556,6 @@ function orderStatusLabel($status) {
                         <div class="order-card-top">
 
                             <div>
-
                                 <p class="order-number">
                                     ORDER #<?= (int)$order["id"] ?>
                                 </p>
@@ -607,15 +563,12 @@ function orderStatusLabel($status) {
                                 <h3>
                                     <?= quickBiteEscape($order["order_description"]) ?>
                                 </h3>
-
                             </div>
 
                             <span class="order-status status-<?= quickBiteEscape($order["order_status"]) ?>">
-
                                 <?= quickBiteEscape(
                                     orderStatusLabel($order["order_status"])
                                 ) ?>
-
                             </span>
 
                         </div>
@@ -637,11 +590,8 @@ function orderStatusLabel($status) {
                         <?php if (!empty($order["instructions"])): ?>
 
                             <p class="order-instructions">
-
                                 <strong>Instructions:</strong>
-
                                 <?= quickBiteEscape($order["instructions"]) ?>
-
                             </p>
 
                         <?php endif; ?>
@@ -649,29 +599,21 @@ function orderStatusLabel($status) {
                         <div class="order-card-bottom">
 
                             <p>
-
                                 <strong>Selected Worker:</strong>
 
                                 <?php if (!empty($order["worker_name"])): ?>
-
                                     <?= quickBiteEscape($order["worker_name"]) ?>
-
                                 <?php else: ?>
-
                                     <span>No worker assigned</span>
-
                                 <?php endif; ?>
-
                             </p>
 
                             <p>
-
                                 <strong>Payment:</strong>
 
                                 <?= $order["payment_status"] === "collected"
                                     ? "Collected"
                                     : "Not yet collected" ?>
-
                             </p>
 
                         </div>
@@ -697,28 +639,16 @@ function orderStatusLabel($status) {
                                 onsubmit="return confirm('Are you sure you want to delete this order?');"
                             >
 
-                                <input
-                                    type="hidden"
-                                    name="csrf_token"
-                                    value="<?= quickBiteEscape($_SESSION["csrf_token"]) ?>"
-                                >
+                                <input type="hidden" name="csrf_token"
+                                    value="<?= quickBiteEscape($_SESSION["csrf_token"]) ?>">
 
-                                <input
-                                    type="hidden"
-                                    name="action"
-                                    value="delete_order"
-                                >
+                                <input type="hidden" name="action"
+                                    value="delete_order">
 
-                                <input
-                                    type="hidden"
-                                    name="order_id"
-                                    value="<?= (int)$order["id"] ?>"
-                                >
+                                <input type="hidden" name="order_id"
+                                    value="<?= (int)$order["id"] ?>">
 
-                                <button
-                                    type="submit"
-                                    class="delete-order-button"
-                                >
+                                <button type="submit" class="delete-order-button">
                                     🗑️ Delete Order
                                 </button>
 
@@ -735,7 +665,6 @@ function orderStatusLabel($status) {
         <?php else: ?>
 
             <div class="empty-orders">
-
                 <span>🥡</span>
 
                 <h3>No orders yet!</h3>
@@ -743,7 +672,6 @@ function orderStatusLabel($status) {
                 <p>
                     Your food requests will appear here once you submit one.
                 </p>
-
             </div>
 
         <?php endif; ?>
@@ -753,11 +681,9 @@ function orderStatusLabel($status) {
 </main>
 
 <footer class="dashboard-footer">
-
     <p>
         QuickBite © 2026 · Made for the TAMCC community.
     </p>
-
 </footer>
 
 </body>
