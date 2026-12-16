@@ -1,10 +1,10 @@
+
 <?php
 ob_start();
 session_start();
 require_once "db.php";
 
 $error = "";
-
 
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
@@ -22,8 +22,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $role = $_POST["role"] ?? "student";
     $token = $_POST["csrf_token"] ?? "";
 
-   
-    if (!hash_equals($_SESSION["csrf_token"], $token)) {
+    if (
+        empty($_SESSION["csrf_token"]) ||
+        !hash_equals($_SESSION["csrf_token"], $token)
+    ) {
         $error = "Invalid request. Please refresh the page and try again.";
 
     } elseif ($name === "" || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -41,9 +43,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     } else {
 
         try {
+
             $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-            $isApproved = ($role === "student") ? 1 : 0;
+            $isApproved = ($role === "student");
 
             $sql = "INSERT INTO users
                     (full_name, email, password, role, is_approved)
@@ -72,9 +75,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         } catch (PDOException $e) {
 
-            if ($e->getCode() == "23000") {
+            if ($e->getCode() === "23505") {
+
                 $error = "This email is already registered.";
+
             } else {
+
                 error_log($e->getMessage());
                 $error = "Something went wrong. Please try again.";
             }
@@ -120,7 +126,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         <?php if ($error): ?>
             <div class="error-message">
-                <?= htmlspecialchars($error) ?>
+                <?= htmlspecialchars($error, ENT_QUOTES, "UTF-8") ?>
             </div>
         <?php endif; ?>
 
@@ -129,7 +135,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             <input
                 type="hidden"
                 name="csrf_token"
-                value="<?= htmlspecialchars($_SESSION["csrf_token"]) ?>"
+                value="<?= htmlspecialchars($_SESSION["csrf_token"], ENT_QUOTES, "UTF-8") ?>"
             >
 
             <label>Full Name</label>
@@ -140,7 +146,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 placeholder="Enter your full name"
                 maxlength="100"
                 autocomplete="name"
-                value="<?= htmlspecialchars($name) ?>"
+                value="<?= htmlspecialchars($name, ENT_QUOTES, "UTF-8") ?>"
                 required
             >
 
@@ -152,7 +158,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 placeholder="example@tamcc.edu.gd"
                 maxlength="150"
                 autocomplete="email"
-                value="<?= htmlspecialchars($email) ?>"
+                value="<?= htmlspecialchars($email, ENT_QUOTES, "UTF-8") ?>"
                 required
             >
 
@@ -170,6 +176,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             <label>I want to join as a...</label>
 
             <select name="role" required>
+
                 <option value="student"
                     <?= $role === "student" ? "selected" : "" ?>>
                     Student / Customer
@@ -179,6 +186,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     <?= $role === "worker" ? "selected" : "" ?>>
                     Delivery Worker
                 </option>
+
             </select>
 
             <button type="submit" class="auth-submit">
