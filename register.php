@@ -1,3 +1,4 @@
+
 <?php
 ob_start();
 session_start();
@@ -45,12 +46,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-            $isApproved = ($role === "student");
+            // PostgreSQL expects explicit boolean values.
+            $isApproved = ($role === "student") ? "true" : "false";
 
             $sql = "INSERT INTO users
                     (full_name, email, password, role, is_approved)
                     VALUES
-                    (:name, :email, :password, :role, :approved)";
+                    (:name, :email, :password, :role, CAST(:approved AS BOOLEAN))";
 
             $stmt = $pdo->prepare($sql);
 
