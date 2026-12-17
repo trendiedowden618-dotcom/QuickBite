@@ -46,7 +46,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-            // PostgreSQL expects explicit boolean values.
+          
             $isApproved = ($role === "student") ? "true" : "false";
 
             $sql = "INSERT INTO users
