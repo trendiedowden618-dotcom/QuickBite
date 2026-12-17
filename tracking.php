@@ -14,7 +14,6 @@ if (
 $userId = (int)$_SESSION["user_id"];
 $userRole = $_SESSION["role"];
 
-/* Safely interpret PostgreSQL Boolean values */
 function pgBool($value): bool {
     return $value === true ||
            $value === 1 ||
@@ -27,9 +26,8 @@ function escapeOutput($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
 }
 
-/* Check worker account status */
+// Check worker account status
 if ($userRole === "worker") {
-
     $workerCheck = $pdo->prepare("
         SELECT is_approved, is_suspended
         FROM users
@@ -46,7 +44,6 @@ if ($userRole === "worker") {
         !pgBool($workerAccount["is_approved"]) ||
         pgBool($workerAccount["is_suspended"])
     ) {
-
         $_SESSION = [];
 
         if (ini_get("session.use_cookies")) {
@@ -64,7 +61,6 @@ if ($userRole === "worker") {
         }
 
         session_destroy();
-
         header("Location: login.php?account=suspended");
         exit;
     }
@@ -81,11 +77,8 @@ if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
 
-/* Students can only view their own orders.
-   Workers can only view orders assigned to them. */
-
+// Check order permissions
 if ($userRole === "student") {
-
     $orderQuery = $pdo->prepare("
         SELECT
             d.*,
@@ -97,9 +90,7 @@ if ($userRole === "student") {
         WHERE d.id = ?
         AND d.customer_id = ?
     ");
-
 } else {
-
     $orderQuery = $pdo->prepare("
         SELECT
             d.*,
@@ -123,10 +114,8 @@ if (!$order) {
 
 $error = "";
 
-/* Send a message */
-
+// Send message
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
-
     if (
         empty($_SESSION["csrf_token"]) ||
         !hash_equals(
@@ -134,27 +123,21 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $_POST["csrf_token"] ?? ""
         )
     ) {
-
         $error = "Your session expired. Please refresh the page.";
 
     } elseif ($order["order_status"] === "cancelled") {
-
         $error = "Messaging is unavailable for cancelled orders.";
 
     } else {
-
         $message = trim($_POST["message"] ?? "");
 
         if ($message === "") {
-
             $error = "Please enter a message.";
 
         } elseif (strlen($message) > 1000) {
-
             $error = "Your message must be 1,000 characters or less.";
 
         } else {
-
             $insertMessage = $pdo->prepare("
                 INSERT INTO messages (order_id, sender_id, message)
                 VALUES (?, ?, ?)
@@ -172,8 +155,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
-/* Retrieve messages for this order */
-
+// Retrieve existing messages
 $messageQuery = $pdo->prepare("
     SELECT
         messages.*,
@@ -257,13 +239,9 @@ $successMessage = isset($_GET["sent"])
 <main class="tracking-container">
 
     <div class="tracking-heading">
-
         <p class="section-label">QUICKBITE DELIVERY</p>
-
         <h1>Order Tracking</h1>
-
         <p>Keep up with your delivery and stay connected.</p>
-
     </div>
 
     <?php if ($successMessage): ?>
@@ -281,19 +259,17 @@ $successMessage = isset($_GET["sent"])
     <section class="tracking-card">
 
         <div class="tracking-card-heading">
-
             <div>
                 <p class="section-label">ORDER NUMBER</p>
                 <h2>#<?= (int)$order["id"] ?></h2>
             </div>
 
-            <span class="order-status-badge">
+            <span class="order-status-badge" id="liveOrderStatus">
                 <?= escapeOutput($statusLabels[$currentStatus] ?? $currentStatus) ?>
             </span>
-
         </div>
 
-        <div class="tracking-progress">
+        <div class="tracking-progress" id="trackingProgress">
 
             <?php if ($currentStatus === "cancelled"): ?>
 
@@ -313,9 +289,7 @@ $successMessage = isset($_GET["sent"])
                             <?= $index < $currentStep ? "✓" : ($index + 1) ?>
                         </div>
 
-                        <p>
-                            <?= escapeOutput($statusLabels[$step]) ?>
-                        </p>
+                        <p><?= escapeOutput($statusLabels[$step]) ?></p>
 
                     </div>
 
@@ -363,7 +337,7 @@ $successMessage = isset($_GET["sent"])
 
             <div class="tracking-detail">
                 <span>Payment</span>
-                <strong>
+                <strong id="livePaymentStatus">
                     <?= $order["payment_status"] === "collected"
                         ? "Cash collected"
                         : "Awaiting cash collection" ?>
@@ -385,7 +359,6 @@ $successMessage = isset($_GET["sent"])
     <section class="chat-card">
 
         <div class="chat-heading">
-
             <div>
                 <p class="section-label">ORDER COMMUNICATION</p>
                 <h2>Messages</h2>
@@ -393,10 +366,14 @@ $successMessage = isset($_GET["sent"])
             </div>
 
             <span class="chat-icon">💬</span>
-
         </div>
 
-        <div class="chat-messages">
+        <div
+            class="chat-messages"
+            id="chatMessages"
+            data-order-id="<?= (int)$orderId ?>"
+            data-user-id="<?= (int)$userId ?>"
+        >
 
             <?php if (empty($messages)): ?>
 
@@ -410,10 +387,13 @@ $successMessage = isset($_GET["sent"])
 
                 <?php foreach ($messages as $msg): ?>
 
-                    <div class="chat-message
-                        <?= (int)$msg["sender_id"] === $userId
-                            ? "my-message"
-                            : "other-message" ?>">
+                    <div
+                        class="chat-message
+                            <?= (int)$msg["sender_id"] === $userId
+                                ? "my-message"
+                                : "other-message" ?>"
+                        data-message-id="<?= (int)$msg["id"] ?>"
+                    >
 
                         <div class="message-information">
 
@@ -479,6 +459,221 @@ $successMessage = isset($_GET["sent"])
     </section>
 
 </main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+    const chatMessages = document.getElementById("chatMessages");
+
+    if (!chatMessages) return;
+
+    const orderId = chatMessages.dataset.orderId;
+    const userId = chatMessages.dataset.userId;
+
+    const statusLabels = {
+        pending: "Waiting for worker",
+        accepted: "Worker accepted",
+        payment_collected: "Payment collected",
+        purchasing: "Purchasing food",
+        on_the_way: "On the way",
+        delivered: "Delivered",
+        cancelled: "Cancelled"
+    };
+
+    const statusSteps = [
+        "pending",
+        "accepted",
+        "payment_collected",
+        "purchasing",
+        "on_the_way",
+        "delivered"
+    ];
+
+    let refreshing = false;
+
+    async function refreshTracking() {
+
+        if (refreshing) return;
+
+        refreshing = true;
+
+        try {
+
+            const response = await fetch(
+                `get_messages.php?id=${encodeURIComponent(orderId)}`,
+                {
+                    cache: "no-store",
+                    credentials: "same-origin"
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error("Unable to refresh tracking.");
+            }
+
+            const data = await response.json();
+
+            if (!Array.isArray(data.messages)) return;
+
+
+            const emptyChat = chatMessages.querySelector(".empty-chat");
+
+            if (emptyChat && data.messages.length > 0) {
+                emptyChat.remove();
+            }
+
+            data.messages.forEach(msg => {
+
+                if (
+                    chatMessages.querySelector(
+                        `[data-message-id="${msg.id}"]`
+                    )
+                ) {
+                    return;
+                }
+
+                const isMine =
+                    Number(msg.sender_id) === Number(userId);
+
+                const message = document.createElement("div");
+
+                message.className =
+                    "chat-message " +
+                    (isMine ? "my-message" : "other-message");
+
+                message.dataset.messageId = msg.id;
+
+                const information = document.createElement("div");
+                information.className = "message-information";
+
+                const sender = document.createElement("strong");
+                sender.textContent = isMine
+                    ? "You"
+                    : msg.sender_name;
+
+                const time = document.createElement("span");
+
+                const parsedDate = new Date(
+                    String(msg.sent_at).replace(" ", "T")
+                );
+
+                time.textContent = isNaN(parsedDate.getTime())
+                    ? msg.sent_at
+                    : parsedDate.toLocaleString([], {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit"
+                    });
+
+                information.appendChild(sender);
+                information.appendChild(time);
+
+                const bubble = document.createElement("div");
+                bubble.className = "message-bubble";
+                bubble.textContent = msg.message;
+                bubble.style.whiteSpace = "pre-wrap";
+
+                message.appendChild(information);
+                message.appendChild(bubble);
+
+                chatMessages.appendChild(message);
+
+            });
+
+           
+            if (data.order_status) {
+
+                const badge =
+                    document.getElementById("liveOrderStatus");
+
+                if (badge) {
+                    badge.textContent =
+                        statusLabels[data.order_status] ||
+                        data.order_status;
+                }
+
+                const progress =
+                    document.getElementById("trackingProgress");
+
+                if (progress) {
+
+                    if (data.order_status === "cancelled") {
+
+                        progress.innerHTML = "";
+
+                        const notice = document.createElement("div");
+                        notice.className = "cancelled-notice";
+                        notice.textContent =
+                            "This order has been cancelled.";
+
+                        progress.appendChild(notice);
+
+                    } else {
+
+                        const currentStep =
+                            statusSteps.indexOf(data.order_status);
+
+                        progress.innerHTML = "";
+
+                        statusSteps.forEach((step, index) => {
+
+                            const item = document.createElement("div");
+
+                            item.className =
+                                "progress-step" +
+                                (index <= currentStep ? " completed" : "") +
+                                (index === currentStep ? " current" : "");
+
+                            const circle = document.createElement("div");
+                            circle.className = "progress-circle";
+
+                            circle.textContent =
+                                index < currentStep ? "✓" : index + 1;
+
+                            const label = document.createElement("p");
+                            label.textContent = statusLabels[step];
+
+                            item.appendChild(circle);
+                            item.appendChild(label);
+                            progress.appendChild(item);
+
+                        });
+                    }
+                }
+
+          
+                const payment =
+                    document.getElementById("livePaymentStatus");
+
+                if (payment && data.payment_status) {
+                    payment.textContent =
+                        data.payment_status === "collected"
+                            ? "Cash collected"
+                            : "Awaiting cash collection";
+                }
+
+            }
+
+         
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        } catch (error) {
+
+            console.error("QuickBite refresh error:", error);
+
+        } finally {
+
+            refreshing = false;
+
+        }
+    }
+
+    refreshTracking();
+    setInterval(refreshTracking, 3000);
+
+});
+</script>
 
 </body>
 </html>
