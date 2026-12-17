@@ -2,7 +2,6 @@
 ob_start();
 session_start();
 require_once "db.php";
-
 header("Content-Type: application/json; charset=UTF-8");
 
 function respond($data, $status = 200) {
@@ -29,13 +28,13 @@ if (!$orderId || $orderId < 1) {
 
 if ($userRole === "student") {
     $check = $pdo->prepare("
-        SELECT id, order_status
+        SELECT id, order_status, payment_status
         FROM delivery_requests
         WHERE id = ? AND customer_id = ?
     ");
 } else {
     $check = $pdo->prepare("
-        SELECT id, order_status
+        SELECT id, order_status, payment_status
         FROM delivery_requests
         WHERE id = ? AND worker_id = ?
     ");
@@ -47,6 +46,7 @@ $order = $check->fetch(PDO::FETCH_ASSOC);
 if (!$order) {
     respond(["error" => "Order not found"], 404);
 }
+
 $query = $pdo->prepare("
     SELECT
         messages.id,
@@ -65,5 +65,6 @@ $messages = $query->fetchAll(PDO::FETCH_ASSOC);
 
 respond([
     "messages" => $messages,
-    "order_status" => $order["order_status"]
+    "order_status" => $order["order_status"],
+    "payment_status" => $order["payment_status"]
 ]);
